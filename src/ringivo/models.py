@@ -1659,9 +1659,17 @@ class AppPage:
     when it has none of its own. `effective` is the page the apps show: to
     this subscriber, or, on a customer, to a subscriber with no page of its
     own. It is None when the menu has no entry. `source` says where
-    `effective` comes from: `subscriber`, `customer` or `default` (a page the
+    `effective` comes from: `subscriber`, `role` (the page of the
+    subscriber's phone-system role), `customer` or `default` (a page the
     provider set for many customers), and None when there is none. It is
     passed through as text, so match the values you know.
+
+    -- roles IS ON A CUSTOMER'S READ ONLY --------------------------------------
+    `roles` is set only by `customers.get_app_page()`: the phone-system roles
+    of the customer that have a page of their own, sorted, as
+    `pbx.subscribers.list()` shows a role in `scope` (`Office Manager`). It is
+    None on every other answer, a set's echo included, because the API does
+    not send the member there; `()` means no role has a page.
 
     -- complete IS NOT PROOF THAT A SET FINISHED -----------------------------
     `complete` is True when the iOS app, the Android app and the web phone
@@ -1676,6 +1684,7 @@ class AppPage:
     complete: bool | None = None
     effective: AppPageValue | None = None
     source: str | None = None
+    roles: tuple[str, ...] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -1689,6 +1698,7 @@ class AppPage:
             complete=_boolean(attributes, "complete"),
             effective=AppPageValue._from_json(_mapping(attributes, "effective")),
             source=_text(attributes, "source"),
+            roles=_strings(attributes, "roles"),
             raw=resource,
         )
 

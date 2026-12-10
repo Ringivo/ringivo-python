@@ -606,9 +606,11 @@ apps hold the same page.
 
 `page` is the page set for that customer or subscriber itself, None when it
 has none. `effective` is what the apps show, and `source` says where it
-comes from (`subscriber`, `customer` or `default`). Setting and clearing need
-`pbx-app-pages:write`, on a credential for your whole account; reading needs
-`pbx-app-pages:read`.
+comes from (`subscriber`, `role`, `customer` or `default`). On a customer's
+read, `roles` names the phone-system roles of the customer that have a page
+of their own (`Office Manager`); it is None on every other answer. Setting
+and clearing need `pbx-app-pages:write`, on a credential for your whole
+account; reading needs `pbx-app-pages:read`.
 
 ## Call records, subscribers, devices and click-to-dial
 
@@ -1517,13 +1519,13 @@ when it is `None`, use your own backoff.
 | `client.customers.list(*, ids=None, code=None, after=None, before=None, page_size=None)` | `customers:read` | A `CustomerPage`, newest first: iterable, with `next_cursor`. `ids=` reads several customers by id in one request — the ids `list()` and `get()` hand back — and combines with `code=`. A customer's `id` is what `client.pbx.*.list(customer=...)` takes. |
 | `client.customers.get(customer_id)` | `customers:read` | One `Customer`. A customer that is not on your account is a 404, not a 403. |
 | `client.customers.set_app_page(customer_id, *, url, label, icon=None)` | `pbx-app-pages:write` | Set or replace the customer's app page: the menu entry its users' phone apps show. Returns the `AppPage` as written. Safe to send again. |
-| `client.customers.get_app_page(customer_id)` | `pbx-app-pages:read` | The customer's `AppPage`: its own `page` (None when none), and the `effective` page with its `source`. |
+| `client.customers.get_app_page(customer_id)` | `pbx-app-pages:read` | The customer's `AppPage`: its own `page` (None when none), the `effective` page with its `source`, and the `roles` that have a page of their own. |
 | `client.customers.clear_app_page(customer_id)` | `pbx-app-pages:write` | Remove the customer's app page. 204 also when there was none. |
 | `client.pbx.subscribers.list(*, customer=None, user=None, search=None, kind=None, has_devices=None, after=None, before=None, page_size=None)` | `pbx-users:read` | A `PbxSubscriberPage`: iterable, with `next_cursor`. `user` is an EXACT extension; `search` is the directory search box; `kind` is one word, a comma list or a list of words; `has_devices` narrows to subscribers with (or without) a device. |
 | `client.pbx.subscribers.get(subscriber_id)` | `pbx-users:read` | One `PbxSubscriber`. A subscriber you cannot reach is a 404, not a 403. |
 | `client.pbx.subscribers.call(subscriber_id, *, destination, caller_id=None, auto_answer=False, device=None, idempotency_key=None)` | `pbx-calls:write` | Ring this subscriber and dial `destination`. Returns the accepted `PbxCall` — a 202, an `Idempotency-Key` on every request (yours, or a fresh UUID), and an id that names the call on the phone system rather than a call record. Pass that id to `call_records.list(call_id=...)` once the call has ended. |
 | `client.pbx.subscribers.set_app_page(subscriber_id, *, url, label, icon=None)` | `pbx-app-pages:write` | Set or replace one subscriber's app page; it outranks the customer's. Returns the `AppPage` as written. Safe to send again. |
-| `client.pbx.subscribers.get_app_page(subscriber_id)` | `pbx-app-pages:read` | The subscriber's `AppPage`; `source` is `subscriber`, `customer` or `default`. |
+| `client.pbx.subscribers.get_app_page(subscriber_id)` | `pbx-app-pages:read` | The subscriber's `AppPage`; `source` is `subscriber`, `role`, `customer` or `default`. |
 | `client.pbx.subscribers.clear_app_page(subscriber_id)` | `pbx-app-pages:write` | Remove the subscriber's own page; it then gets the customer's. |
 | `client.pbx.devices.list(*, customer=None, subscriber=None, registered=None, after=None, before=None, page_size=None)` | `pbx-users:read` | A `PbxDevicePage`. `subscriber` is a `subscribers` ID, not an extension. |
 | `client.pbx.devices.get(pbx_device_id)` | `pbx-users:read` | One `PbxDevice` — one registration, not one handset. |

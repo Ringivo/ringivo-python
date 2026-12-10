@@ -1419,6 +1419,13 @@ _READS: tuple[_Read, ...] = (
         "source",
         "AppPage._from_resource",
     ),
+    _Read(
+        models.AppPage,
+        "roles",
+        generated.AppPageAttributes,
+        "roles",
+        "AppPage._from_resource",
+    ),
     _Read(models.AppPageValue, "url", generated.AppPageValue, "url", "AppPageValue._from_json"),
     _Read(models.AppPageValue, "label", generated.AppPageValue, "label", "AppPageValue._from_json"),
     _Read(models.AppPageValue, "icon", generated.AppPageValue, "icon", "AppPageValue._from_json"),
@@ -2423,7 +2430,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
 
 
 def test_every_field_a_model_reads_exists_in_the_generated_types() -> None:
-    assert len(_READS) == 321, f"{len(_READS)} reads were checked, not 321 — the sweep is broken"
+    assert len(_READS) == 322, f"{len(_READS)} reads were checked, not 322 — the sweep is broken"
 
     failures: list[str] = []
     for read in _READS:
@@ -2556,7 +2563,7 @@ def test_every_member_of_a_webhook_test_result_is_read() -> None:
 @pytest.mark.parametrize(
     ("model", "typed_dict", "size"),
     [
-        (models.AppPage, generated.AppPageAttributes, 4),
+        (models.AppPage, generated.AppPageAttributes, 5),
         (models.AppPageValue, generated.AppPageValue, 3),
     ],
 )
