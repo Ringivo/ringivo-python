@@ -60,6 +60,7 @@ from .async_faxes import AsyncFaxes
 from .async_inbound_messages import AsyncInboundMessages
 from .async_messages import AsyncMessages
 from .async_pbx import AsyncPbx
+from .async_verified_caller_ids import AsyncVerifiedCallerIds
 from .async_webhook_deliveries import AsyncWebhookDeliveries
 from .async_webhook_endpoints import AsyncWebhookEndpoints
 from .async_webhook_test_deliveries import AsyncWebhookTestDeliveries
@@ -200,6 +201,7 @@ class AsyncRingivo:
         self.webhook_test_deliveries = AsyncWebhookTestDeliveries(self)
         self.messages = AsyncMessages(self)
         self.inbound_messages = AsyncInboundMessages(self)
+        self.verified_caller_ids = AsyncVerifiedCallerIds(self)
 
     @property
     def base_url(self) -> str:

@@ -5,7 +5,8 @@ one `httpx.Client` with the auth flow attached, and the resource namespaces
 hung off it (`client.faxes`, `client.fax_accounts`,
 `client.fax_account_users`, `client.customers`, `client.pbx`,
 `client.webhook_endpoints`, `client.webhook_deliveries`,
-`client.webhook_test_deliveries`, `client.messages`, `client.inbound_messages`).
+`client.webhook_test_deliveries`, `client.messages`, `client.inbound_messages`,
+`client.verified_caller_ids`).
 
 -- NO HOSTNAME IS COMPILED IN --------------------------------------------------
 `base_url` is required and has no default. This package is grey-label: the
@@ -87,6 +88,7 @@ from .faxes import Faxes
 from .inbound_messages import InboundMessages
 from .messages import Messages
 from .pbx import Pbx
+from .verified_caller_ids import VerifiedCallerIds
 from .webhook_deliveries import WebhookDeliveries
 from .webhook_endpoints import WebhookEndpoints
 from .webhook_test_deliveries import WebhookTestDeliveries
@@ -231,6 +233,7 @@ class Ringivo:
         self.webhook_test_deliveries = WebhookTestDeliveries(self)
         self.messages = Messages(self)
         self.inbound_messages = InboundMessages(self)
+        self.verified_caller_ids = VerifiedCallerIds(self)
 
     @property
     def base_url(self) -> str:

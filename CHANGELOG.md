@@ -1,5 +1,32 @@
 # Release notes
 
+## Unreleased — Added
+
+- **Verified caller IDs: a number a customer holds elsewhere, proved by a
+  code, that it may show as its caller ID.** `client.verified_caller_ids`
+  has `list(*, customer=None, e164=None, state=None, ...)`, `get()`,
+  `create(*, customer, e164, right_to_use_confirmed, label=None)`,
+  `update(id, *, label)`, `delete()`, `subscribers()` (the phone-system
+  users that show the number), `send_code(id, *, code_method,
+  extension=None, idempotency_key=None)` and `verify(id, *, code)`.
+  `create()` adds the number `unverified` and takes no `Idempotency-Key`.
+  `send_code()` sends a 6-digit code by a call or a text, with an
+  `Idempotency-Key` on every request (yours, or a fresh UUID for each call):
+  to send it again after no answer or a 502, pass your own key, and
+  `idempotent_replay` is True when the API answered the first request
+  again. `verify()` takes no key; the API asks for the same request again
+  after a 502 or a 503, and a request sent again after no answer can use a
+  second try of a wrong code. `delete()` is a 409 `caller_id_in_use` while
+  users show the number. Reading needs `caller-ids:read`; changing needs
+  `caller-ids:write`. Applies to both clients.
+- **New public names `VerifiedCallerId`, `VerifiedCallerIdPage`,
+  `CallerIdSubscriber`, `CallerIdSubscriberPage`, `VerifiedCallerIds` and
+  `AsyncVerifiedCallerIds`.**
+- **`AppPage.roles`**: on `customers.get_app_page()`, the phone-system roles
+  of the customer that have a page of their own, sorted
+  (`("Office Manager",)`). None on every other answer. `AppPage.source` can
+  now also be `role`: the page of the subscriber's role.
+
 ## 0.26.0 (2026-11-20) — Added
 
 - **The app page: a web page of yours in the menu of your customers' phone
