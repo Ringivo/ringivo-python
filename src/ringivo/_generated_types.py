@@ -2336,7 +2336,7 @@ class RouteCheckRequest(TypedDict):
 
 
 class Entry(TypedDict):
-    kind: Literal['trunk', 'telimatic']
+    kind: Literal['trunk', 'platform']
     trunk: NotRequired[str]
     name: str
     active: bool
