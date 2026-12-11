@@ -1,0 +1,436 @@
+"""A subscriber's voicemail, asserted on the WIRE.
+
+Three calls, and what is worth asserting differs between them:
+
+- `list()` builds one query, `filter[state]`, from a word, a comma list or a
+  list of words, and leaves it off for "all three". That is not observable
+  from the return value. It also reads `meta.truncated`, the one sign that
+  the mailbox held more than one read returns.
+- `get()` reads the three members the list never carries: `content_type`,
+  `content_url` and `segments`. The link must stay out of `repr()`.
+- `download()` follows the link WITHOUT the bearer token. The link is on the
+  same API host the token goes to, which is why that is asserted, and not
+  assumed.
+
+THE WIRE SHAPES ARE HAND COPIES of the examples in the API description of
+the voicemail routes (`listVoicemails`, `getVoicemail`, `downloadVoicemail`).
+The vendored `spec/openapi.yaml` does not carry them yet, so these tests
+cannot read them from it as tests/conftest.py's `spec` fixture does for the
+older routes. When a spec sync brings them, read the examples from there.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from ringivo import (
+    ApiError,
+    Ringivo,
+    TranscriptSegment,
+    Voicemail,
+    VoicemailList,
+    __version__,
+    is_retryable,
+)
+
+BASE_URL = "https://api.yourprovider.example"
+TOKEN_URL = f"{BASE_URL}/oauth/token"
+SUBSCRIBER_ID = "6f98cc5d-5248-5100-9967-8606e2993077"
+KEY = "vm-20261209153012004211-6cc082866aafdc5dee7a480c2d339c76"
+VOICEMAILS_URL = f"{BASE_URL}/v1/pbx/subscribers/{SUBSCRIBER_ID}/voicemails"
+VOICEMAIL_URL = f"{VOICEMAILS_URL}/{KEY}"
+CONTENT_URL = (
+    f"{VOICEMAIL_URL}/content?domain=acme.example&expires=1796942339&user=101&signature=c2lnbmVk"
+)
+TENANT = "0198c4a1-3d4e-7f50-a1b2-c3d4e5f6a7b8"
+SCOPES = ["pbx-voicemails:read"]
+
+
+@pytest.fixture(autouse=True)
+def _token(respx_mock: respx.MockRouter) -> None:
+    """Every test here needs a credential to have been minted, not tested."""
+    respx_mock.post(TOKEN_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "token_type": "Bearer",
+                "access_token": "tok",
+                "expires_in": 900,
+                "scope": " ".join(SCOPES),
+                "scopes": SCOPES,
+            },
+        )
+    )
+
+
+@pytest.fixture
+def client() -> Ringivo:
+    return Ringivo(
+        base_url=BASE_URL, client_id="cid", client_secret="csecret", tenant=TENANT, scopes=SCOPES
+    )
+
+
+def _list_item(**attributes: object) -> dict[str, Any]:
+    """One item of the list, as the `listVoicemails` example has it."""
+    return {
+        "type": "voicemails",
+        "id": f"{SUBSCRIBER_ID}:{KEY}",
+        "attributes": {
+            "state": "new",
+            "mailbox": "101",
+            "domain": "acme.example",
+            "fromNumber": "+15125550100",
+            "fromName": "Ada Lovelace",
+            "recordedAt": "2026-12-09T15:30:12Z",
+            "durationSeconds": 44,
+            "forwardedFrom": None,
+            "key": KEY,
+            "transcriptStatus": "available",
+            **attributes,
+        },
+        "relationships": {"subscriber": {"data": {"type": "subscribers", "id": SUBSCRIBER_ID}}},
+        "links": {"self": VOICEMAIL_URL},
+    }
+
+
+def _read(**attributes: object) -> dict[str, Any]:
+    """One voicemail as `getVoicemail` answers it: the list item plus its
+    link, its media type and its turns."""
+    read: dict[str, object] = {
+        "contentType": "audio/wav",
+        "contentUrl": CONTENT_URL,
+        "segments": [
+            {
+                "speaker": "Speaker 1",
+                "channel": 0,
+                "start": 0,
+                "end": 44,
+                "text": "Hi, it is Ada. Please call me back about the appointment.",
+            }
+        ],
+    }
+    return {"data": _list_item(**{**read, **attributes})}
+
+
+def _error(status: int, code: str | None) -> dict[str, Any]:
+    error: dict[str, Any] = {"status": str(status), "title": "Refused"}
+    if code is not None:
+        error["code"] = code
+    return {"errors": [error]}
+
+
+# -- list -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("state", "sent"),
+    [
+        (None, None),
+        ("new", "new"),
+        ("new,saved", "new,saved"),
+        (["saved", "deleted"], "saved,deleted"),
+        ([], None),
+    ],
+)
+def test_list_sends_the_state_filter_as_one_comma_list_or_leaves_it_off(
+    client: Ringivo,
+    respx_mock: respx.MockRouter,
+    state: str | list[str] | None,
+    sent: str | None,
+) -> None:
+    route = respx_mock.get(VOICEMAILS_URL).mock(return_value=httpx.Response(200, json={"data": []}))
+
+    client.pbx.voicemails.list(SUBSCRIBER_ID, state=state)
+
+    request = route.calls.last.request
+    assert request.url.params.get("filter[state]") == sent
+    assert request.headers["authorization"] == "Bearer tok"
+
+
+def test_list_reads_every_item_newest_first_with_no_link_and_no_turns(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    older = _list_item(
+        key="vm-older", state="saved", recordedAt="2026-12-01T09:00:00Z", transcriptStatus="none"
+    )
+    respx_mock.get(VOICEMAILS_URL).mock(
+        return_value=httpx.Response(200, json={"data": [_list_item(), older]})
+    )
+
+    mailbox = client.pbx.voicemails.list(SUBSCRIBER_ID)
+
+    assert isinstance(mailbox, VoicemailList)
+    assert [voicemail.key for voicemail in mailbox] == [KEY, "vm-older"]
+    assert len(mailbox) == 2
+    assert mailbox.truncated is False
+    first = mailbox[0]
+    assert first.id == f"{SUBSCRIBER_ID}:{KEY}"
+    assert first.subscriber_id == SUBSCRIBER_ID
+    assert first.state == "new"
+    assert first.mailbox == "101"
+    assert first.domain == "acme.example"
+    assert first.from_number == "+15125550100"
+    assert first.from_name == "Ada Lovelace"
+    assert first.recorded_at is not None
+    assert first.recorded_at.isoformat() == "2026-12-09T15:30:12+00:00"
+    assert first.duration_seconds == 44
+    assert first.forwarded_from is None
+    assert first.transcript_status == "available"
+    # The list serves none of the three: None means "not served here".
+    assert first.content_type is None
+    assert first.content_url is None
+    assert first.segments is None
+    assert mailbox[1].state == "saved"
+
+
+def test_list_reads_truncated_from_meta(client: Ringivo, respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(VOICEMAILS_URL).mock(
+        return_value=httpx.Response(200, json={"data": [_list_item()], "meta": {"truncated": True}})
+    )
+
+    assert client.pbx.voicemails.list(SUBSCRIBER_ID).truncated is True
+
+
+def test_an_empty_mailbox_is_an_empty_list_not_an_error(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(VOICEMAILS_URL).mock(return_value=httpx.Response(200, json={"data": []}))
+
+    mailbox = client.pbx.voicemails.list(SUBSCRIBER_ID, state="deleted")
+
+    assert mailbox.voicemails == ()
+    assert len(mailbox) == 0
+    assert mailbox.truncated is False
+
+
+# -- get --------------------------------------------------------------------------
+
+
+def test_get_reads_the_link_the_media_type_and_the_turns(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.get(VOICEMAIL_URL).mock(return_value=httpx.Response(200, json=_read()))
+
+    voicemail = client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+
+    assert isinstance(voicemail, Voicemail)
+    assert route.calls.last.request.headers["authorization"] == "Bearer tok"
+    assert voicemail.key == KEY
+    assert voicemail.subscriber_id == SUBSCRIBER_ID
+    assert voicemail.content_type == "audio/wav"
+    assert voicemail.content_url == CONTENT_URL
+    assert voicemail.segments is not None
+    (segment,) = voicemail.segments
+    assert isinstance(segment, TranscriptSegment)
+    assert (segment.speaker, segment.channel, segment.start, segment.end) == ("Speaker 1", 0, 0, 44)
+    assert segment.text == "Hi, it is Ada. Please call me back about the appointment."
+
+
+def test_a_voicemail_with_no_transcript_has_an_empty_tuple_of_turns(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(VOICEMAIL_URL).mock(
+        return_value=httpx.Response(200, json=_read(transcriptStatus="failed", segments=[]))
+    )
+
+    voicemail = client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+
+    assert voicemail.transcript_status == "failed"
+    assert voicemail.segments == ()
+
+
+def test_a_forwarded_copy_names_the_mailbox_it_came_from_and_a_non_number_caller_is_none(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(VOICEMAIL_URL).mock(
+        return_value=httpx.Response(200, json=_read(forwardedFrom="102", fromNumber=None))
+    )
+
+    voicemail = client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+
+    assert voicemail.forwarded_from == "102"
+    assert voicemail.from_number is None
+
+
+def test_the_signed_link_stays_out_of_repr(client: Ringivo, respx_mock: respx.MockRouter) -> None:
+    # A logged voicemail must not carry a working five-minute link into the
+    # logs. The link is still on the attribute and on `raw`.
+    respx_mock.get(VOICEMAIL_URL).mock(return_value=httpx.Response(200, json=_read()))
+
+    voicemail = client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+
+    assert "signature=" not in repr(voicemail)
+    assert "content_url" not in repr(voicemail)
+    assert f"key={KEY!r}" in repr(voicemail)
+
+
+@pytest.mark.parametrize("key", ["", ".", ".."])
+def test_get_refuses_a_key_that_is_not_one_segment_before_any_request(
+    client: Ringivo, respx_mock: respx.MockRouter, key: str
+) -> None:
+    route = respx_mock.route(host="api.yourprovider.example", method="GET")
+
+    with pytest.raises(ValueError, match="voicemail id"):
+        client.pbx.voicemails.get(SUBSCRIBER_ID, key)
+
+    assert not route.called
+
+
+def test_a_key_stays_inside_its_own_path_segment(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.route(host="api.yourprovider.example", method="GET").respond(
+        404, json=_error(404, "voicemail_not_found")
+    )
+
+    with pytest.raises(ApiError):
+        client.pbx.voicemails.get(SUBSCRIBER_ID, "../../devices")
+
+    assert route.calls.last.request.url.raw_path == (
+        f"/v1/pbx/subscribers/{SUBSCRIBER_ID}/voicemails/..%2F..%2Fdevices".encode()
+    )
+
+
+# -- refusals of list() and get() ---------------------------------------------------
+
+
+_CALLS: dict[str, Callable[[Ringivo], object]] = {
+    "list": lambda client: client.pbx.voicemails.list(SUBSCRIBER_ID),
+    "get": lambda client: client.pbx.voicemails.get(SUBSCRIBER_ID, KEY),
+}
+
+
+@pytest.mark.parametrize("method", sorted(_CALLS))
+@pytest.mark.parametrize(
+    ("status", "code", "headers", "retry_after", "retryable"),
+    [
+        # No subscriber of yours with that id (another account's answers the same).
+        (404, "not_found", {}, None, False),
+        # The credential does not hold pbx-voicemails:read.
+        (403, "forbidden", {}, None, False),
+        # The phone system did not answer; send it again after Retry-After.
+        (503, "voicemail_source_unavailable", {"Retry-After": "7"}, 7, True),
+    ],
+)
+def test_a_refusal_is_a_typed_api_error(
+    client: Ringivo,
+    respx_mock: respx.MockRouter,
+    method: str,
+    status: int,
+    code: str,
+    headers: dict[str, str],
+    retry_after: int | None,
+    retryable: bool,
+) -> None:
+    respx_mock.route(host="api.yourprovider.example", method="GET").respond(
+        status, json=_error(status, code), headers=headers
+    )
+
+    with pytest.raises(ApiError) as caught:
+        _CALLS[method](client)
+
+    assert caught.value.status_code == status
+    assert caught.value.code == code
+    assert caught.value.retry_after == retry_after
+    assert is_retryable(caught.value) is retryable
+
+
+def test_a_voicemail_that_left_the_mailbox_is_a_404_voicemail_not_found(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(VOICEMAIL_URL).respond(404, json=_error(404, "voicemail_not_found"))
+
+    with pytest.raises(ApiError) as caught:
+        client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+
+    assert caught.value.code == "voicemail_not_found"
+    assert is_retryable(caught.value) is False
+
+
+def test_no_answer_is_the_transport_error_and_it_is_retryable(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(VOICEMAILS_URL).mock(side_effect=httpx.ReadTimeout("no answer"))
+
+    with pytest.raises(httpx.ReadTimeout) as caught:
+        client.pbx.voicemails.list(SUBSCRIBER_ID)
+
+    assert is_retryable(caught.value) is True
+
+
+# -- download ---------------------------------------------------------------------
+
+
+def test_download_follows_the_link_without_the_bearer(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    # The link is on the tenant's OWN API host, the same host the bearer
+    # token goes to. The link reads one message for five minutes; the token
+    # reads every mailbox this client can reach, and must never travel with
+    # the link.
+    api = respx_mock.get(VOICEMAIL_URL).mock(return_value=httpx.Response(200, json=_read()))
+    audio = respx_mock.get(CONTENT_URL).mock(
+        return_value=httpx.Response(
+            200, content=b"RIFF\x24\x00\x00\x00WAVE", headers={"Content-Type": "audio/wav"}
+        )
+    )
+
+    with client:
+        content = client.pbx.voicemails.download(client.pbx.voicemails.get(SUBSCRIBER_ID, KEY))
+
+    assert content == b"RIFF\x24\x00\x00\x00WAVE"
+    assert api.calls.last.request.headers["authorization"] == "Bearer tok"
+    sent = audio.calls.last.request
+    assert "authorization" not in sent.headers
+    assert "range" not in sent.headers
+    assert sent.headers["user-agent"] == f"Ringivo/Python {__version__}"
+    # The link is followed exactly as minted: the signature covers all of it.
+    assert str(sent.url) == CONTENT_URL
+
+
+@pytest.mark.parametrize("content_url", [None, ""])
+def test_download_refuses_a_voicemail_with_no_link_before_any_request(
+    client: Ringivo, respx_mock: respx.MockRouter, content_url: str | None
+) -> None:
+    route = respx_mock.route(host="api.yourprovider.example", method="GET")
+    listed = Voicemail(id=f"{SUBSCRIBER_ID}:{KEY}", key=KEY, content_url=content_url)
+
+    with pytest.raises(ValueError, match=r"pbx\.voicemails\.get\(\)"):
+        client.pbx.voicemails.download(listed)
+
+    assert not route.called
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "headers", "retry_after"),
+    [
+        # The signature did not verify, or the link expired. Read it again.
+        (403, None, {}, None),
+        # The message left the mailbox after the link was minted.
+        (404, "not_found", {}, None),
+        # The phone system did not answer the read of the audio.
+        (503, "voicemail_source_unavailable", {"Retry-After": "5"}, 5),
+    ],
+)
+def test_a_refused_download_is_an_api_error(
+    client: Ringivo,
+    respx_mock: respx.MockRouter,
+    status: int,
+    code: str | None,
+    headers: dict[str, str],
+    retry_after: int | None,
+) -> None:
+    respx_mock.get(CONTENT_URL).respond(status, json=_error(status, code), headers=headers)
+    voicemail = Voicemail._from_resource(_read()["data"])
+
+    with client, pytest.raises(ApiError) as caught:
+        client.pbx.voicemails.download(voicemail)
+
+    assert caught.value.status_code == status
+    assert caught.value.code == code
+    assert caught.value.retry_after == retry_after

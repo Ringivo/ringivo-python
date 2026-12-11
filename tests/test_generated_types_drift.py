@@ -2341,6 +2341,10 @@ _NOT_READ: dict[tuple[type, str], str] = {
 # module-level helpers, not a method models.py owns. This test's scope is
 # "what models.py reads"; a drift lock for those modules' own reads would be a
 # second test.
+# NOT HERE YET: `Voicemail` and `VoicemailList` (pbx.voicemails). The vendored
+# spec predates the voicemail routes, so `_generated_types` has no
+# `VoicemailAttributes` to lock their reads against. Add both, with their
+# reads, in the change that vendors a spec carrying `VoicemailResource`.
 _MODELS: tuple[type, ...] = (
     models.FaxDocument,
     models.Fax,

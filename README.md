@@ -881,6 +881,48 @@ sent as usual. Poll `transcript_status` the same way after
 `request_transcript()`: it moves from `requested` to `processing` to
 `available` or `failed`.
 
+### Voicemail
+
+```python
+mailbox = client.pbx.voicemails.list(subscriber.id, state="new")
+for voicemail in mailbox:
+    print(voicemail.key, voicemail.from_number, voicemail.recorded_at, voicemail.transcript_status)
+
+voicemail = client.pbx.voicemails.get(subscriber.id, mailbox[0].key)
+for segment in voicemail.segments or ():
+    print(segment.speaker, segment.text)
+Path(f"{voicemail.key}.wav").write_bytes(client.pbx.voicemails.download(voicemail))
+```
+
+A voicemail lives under its subscriber, so every call names the subscriber
+first; its id is from `client.pbx.subscribers`. `key` is the voicemail's
+file name without `.wav`, and it does not change when the message is saved
+or deleted. A copy that a forward put in a second mailbox has the same
+`key` there, so name a voicemail by the subscriber AND the key.
+
+**We keep no copy.** Every call reads the mailbox from the phone system, so
+a list is what the mailbox holds now. When the phone system does not
+answer, the call raises `ApiError` 503 with
+`code == "voicemail_source_unavailable"` and `retry_after`; send it again
+after that many seconds. `is_retryable()` is True for it.
+
+`list()` is **not paged**: a mailbox is read whole, newest first, up to 200
+messages in each state. `mailbox.truncated` is True when a state held more.
+`state` is one word, a comma list or a list of words: `new`, `saved` and
+`deleted` (in the trash, for one or two nights). None is all three. A list
+item has no link and no transcript turns: read one with `get()`.
+
+`get()` answers `content_url`, a signed link to the `audio/wav` file for five
+minutes, and `segments`, the transcript turns (an empty tuple unless
+`transcript_status` is `available`). Every read makes a new link and an
+audit entry. `download()` follows the link with **no `Authorization`
+header**, as `faxes.media()` does, so your token never travels with it.
+`content_url` is left out of `repr()`. A 404 with
+`code == "voicemail_not_found"` means the mailbox holds no voicemail with
+that key now.
+
+Needs `pbx-voicemails:read`, which a credential for one customer can hold.
+
 ### Two kinds of timestamp, and why
 
 A call record's `started_at`, `answered_at` and `released_at` are
@@ -1533,6 +1575,9 @@ when it is `None`, use your own backoff.
 | `client.pbx.call_records.transcripts(call_record_id)` | `pbx-call-records:read` + `pbx-transcripts:read` | One `Transcript` per capture — `transcript_status` `none` or `requested` and no `segments` for one with no words yet. Also NOT paginated. |
 | `client.pbx.call_records.transcript(call_record_id, recording_id)` | `pbx-call-records:read` + `pbx-transcripts:read` | One `Transcript`, with its `segments` and `channels`. A 404 `code` says whether it was not requested, is pending, or failed. |
 | `client.pbx.call_records.request_transcript(call_record_id, recording_id)` | `pbx-call-records:read` + `pbx-transcripts:write` | Ask for one capture's transcript. Returns the `requested` (202) or `available` (200) `Transcript`. Safe to repeat. |
+| `client.pbx.voicemails.list(subscriber_id, *, state=None)` | `pbx-voicemails:read` | One mailbox as a `VoicemailList`, newest first: iterable, NOT paged, with `truncated`. `state` is one word, a comma list or a list of words (`new`, `saved`, `deleted`). Items have no link and no turns. |
+| `client.pbx.voicemails.get(subscriber_id, key)` | `pbx-voicemails:read` | One `Voicemail`, with `content_url` (five minutes) and `segments`. 404 `voicemail_not_found` when the mailbox no longer holds it. |
+| `client.pbx.voicemails.download(voicemail)` | — (the link is the authorization) | The `audio/wav` bytes behind a `get()` answer's `content_url`, fetched with no `Authorization` header. A voicemail with no link raises `ValueError` before any request. |
 | `client.messages.record(*, from_, to, sender_label, provider_message_id, provider_part_ids, sent_at, body=None, media_urls=(), mark_conversation_read=False)` | `messages:record` | Record a text your own system already sent. Returns an `OutboundMessage`; `replayed` is True on a 200 repeat. |
 | `client.inbound_messages.list(*, number=None, from_=None, kind=None, received_after=None, received_before=None, ids=None, after=None, before=None, page_size=None)` | `numbers:read` or `numbers:messaging` | An `InboundMessagePage` of texts sent to your numbers, newest first: iterable, with `next_cursor`. |
 | `client.inbound_messages.get(inbound_message_id)` | `numbers:read` or `numbers:messaging` | One `InboundMessage`. A message to a number you do not carry text messaging for is a 404. |
@@ -1554,7 +1599,7 @@ when it is `None`, use your own backoff.
 `OutboundMessageMediaItem`, `PbxCall`,
 `PbxDevice`, `PbxDevicePage`, `PbxSubscriber`, `PbxSubscriberPage`, `Recording`,
 `Transcript`, `TranscriptChannel`, `TranscriptSegment`, `UnknownMessageEvent`,
-`WebhookDelivery`, `WebhookDeliveryPage`, `WebhookEndpoint`,
+`Voicemail`, `VoicemailList`, `WebhookDelivery`, `WebhookDeliveryPage`, `WebhookEndpoint`,
 `WebhookEndpointPage`, `WebhookTestDelivery` and `WebhookTestDeliveryPage`
 are frozen dataclasses, and each keeps the JSON
 it was built from in `.raw` — so a field the API adds after this release
