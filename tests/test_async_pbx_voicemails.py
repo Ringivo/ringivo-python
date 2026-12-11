@@ -201,3 +201,52 @@ async def test_an_expired_link_is_a_403(client: AsyncRingivo, respx_mock: respx.
 
     assert caught.value.status_code == 403
     assert is_retryable(caught.value) is False
+
+
+@pytest.mark.anyio
+async def test_save_posts_no_body_and_reads_the_saved_voicemail(
+    client: AsyncRingivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.post(f"{VOICEMAIL_URL}/save").mock(
+        return_value=httpx.Response(200, json={"data": _resource(state="saved")})
+    )
+
+    async with client:
+        voicemail = await client.pbx.voicemails.save(SUBSCRIBER_ID, KEY)
+
+    assert route.calls.last.request.content == b""
+    assert voicemail.state == "saved"
+    assert voicemail.content_url is None
+
+
+@pytest.mark.anyio
+async def test_delete_sends_a_delete_and_answers_none_on_204(
+    client: AsyncRingivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.delete(VOICEMAIL_URL).mock(return_value=httpx.Response(204))
+
+    async with client:
+        answer = await client.pbx.voicemails.delete(SUBSCRIBER_ID, KEY)
+
+    assert answer is None
+    assert route.call_count == 1
+
+
+@pytest.mark.anyio
+async def test_a_move_the_mailbox_did_not_show_is_a_retryable_503_sent_once(
+    client: AsyncRingivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.delete(VOICEMAIL_URL).respond(
+        503,
+        json={"errors": [{"status": "503", "code": "voicemail_source_unavailable"}]},
+        headers={"Retry-After": "5"},
+    )
+
+    async with client:
+        with pytest.raises(ApiError) as caught:
+            await client.pbx.voicemails.delete(SUBSCRIBER_ID, KEY)
+
+    assert caught.value.code == "voicemail_source_unavailable"
+    assert caught.value.retry_after == 5
+    assert is_retryable(caught.value) is True
+    assert route.call_count == 1

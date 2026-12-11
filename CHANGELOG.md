@@ -14,6 +14,15 @@
   keeps no copy, so a call can raise `ApiError` 503
   `voicemail_source_unavailable` with `retry_after`: send it again after
   that many seconds. Needs `pbx-voicemails:read`. Applies to both clients.
+- **Save and delete a voicemail.** `pbx.voicemails.save(subscriber_id, key)`
+  saves a `new` message or restores a `deleted` one, and returns the
+  `Voicemail` as the mailbox shows it after the move (no link, no turns).
+  `pbx.voicemails.delete(subscriber_id, key)` moves it to the trash and
+  returns None; the phone system removes it one or two nights later. Both are
+  safe to send again, and both can raise `ApiError` 503
+  `voicemail_source_unavailable` with `retry_after` when the mailbox does not
+  show the move: send the same call again. Need `pbx-voicemails:write`.
+  Applies to both clients.
 - **New public names `Voicemail`, `VoicemailList`, `PbxVoicemails` and
   `AsyncPbxVoicemails`.**
 

@@ -453,8 +453,9 @@ class AsyncPbxVoicemails:
     """The `client.pbx.voicemails` namespace on `AsyncRingivo`.
 
     The awaited twin of `PbxVoicemails`: one subscriber's mailbox, read from
-    the phone system on every call. A 503 `voicemail_source_unavailable`
-    carries `retry_after`. Needs `pbx-voicemails:read`.
+    the phone system on every call, and its two moves, `save()` and
+    `delete()`. A 503 `voicemail_source_unavailable` carries `retry_after`.
+    Needs `pbx-voicemails:read`, or `pbx-voicemails:write` for the moves.
     """
 
     def __init__(self, client: AsyncRingivo) -> None:
@@ -493,6 +494,30 @@ class AsyncPbxVoicemails:
         """
         response = await self._client.request("GET", _voicemail_path(subscriber_id, key))
         return Voicemail._from_resource(_data_object(response.json()))
+
+    async def save(self, subscriber_id: str, key: str) -> Voicemail:
+        """Save one voicemail, or restore a deleted one.
+
+        The awaited twin of `PbxVoicemails.save`: the answer is the
+        voicemail as the mailbox shows it after the move, with no link and
+        no turns, and it is safe to send again. A 503
+        `voicemail_source_unavailable` carries `retry_after`.
+
+        Needs `pbx-voicemails:write`.
+        """
+        response = await self._client.request("POST", f"{_voicemail_path(subscriber_id, key)}/save")
+        return Voicemail._from_resource(_data_object(response.json()))
+
+    async def delete(self, subscriber_id: str, key: str) -> None:
+        """Delete one voicemail: move it to the trash.
+
+        The awaited twin of `PbxVoicemails.delete`: None once the mailbox
+        shows it deleted (204); safe to send again; `save()` restores it
+        until the phone system removes it one or two nights later.
+
+        Needs `pbx-voicemails:write`.
+        """
+        await self._client.request("DELETE", _voicemail_path(subscriber_id, key))
 
     async def download(self, voicemail: Voicemail) -> bytes:
         """The voicemail's audio, `audio/wav`: follow its `content_url`.
