@@ -375,7 +375,7 @@ class PbxSubscribers:
 
         `page` is the subscriber's own page, or None when it has none.
         `effective` is what its apps show, and `source` says where that
-        comes from: `subscriber`, `customer` or `default`. A read shows a
+        comes from: `subscriber`, `role`, `customer` or `default`. A read shows a
         change a few seconds after a set or clear.
 
         Needs `pbx-app-pages:read`.

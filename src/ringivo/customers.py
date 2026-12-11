@@ -189,7 +189,9 @@ class Customers:
 
         `page` is None when the customer has no page of its own. A read
         shows a change a few seconds after a set or clear; `complete` is
-        False while the three apps do not hold the same page yet.
+        False while the three apps do not hold the same page yet. `roles`
+        names the customer's phone-system roles that have a page of their
+        own, sorted; only this read carries it.
 
         Needs `pbx-app-pages:read`.
         """

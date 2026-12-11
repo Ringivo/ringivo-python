@@ -179,6 +179,26 @@ def _fax_media_document_attributes() -> type:
 FaxMediaDocumentAttributes = _fax_media_document_attributes()
 
 
+def _member_of(resource: type, member: str) -> type:
+    """The generated TypedDict a resource's `member` block resolves to.
+
+    REACHED THROUGH THE RESOURCE THAT DECLARES IT, for the reason
+    `_fax_account_user_relationships` gives: a verified caller ID's
+    relationships block and a caller ID subscriber's attributes block are
+    inline in the spec, so the generator numbered them, and the numbers move.
+    """
+    block = typing_extensions.get_type_hints(resource).get(member)
+    assert isinstance(block, type), (
+        f"{resource.__name__} declares no resolvable `{member}` member "
+        f"(got {block!r}) — the lookup is broken, not the spec"
+    )
+    return block
+
+
+VerifiedCallerIdRelationships = _member_of(generated.VerifiedCallerId, "relationships")
+CallerIdSubscriberAttributes = _member_of(generated.CallerIdSubscriber, "attributes")
+
+
 # Every field a `_from_*` classmethod in models.py reads off a JSON shape,
 # paired with the exact generated TypedDict and key that shape names it —
 # read straight off the classmethod bodies, not guessed from the dataclass
@@ -1419,6 +1439,13 @@ _READS: tuple[_Read, ...] = (
         "source",
         "AppPage._from_resource",
     ),
+    _Read(
+        models.AppPage,
+        "roles",
+        generated.AppPageAttributes,
+        "roles",
+        "AppPage._from_resource",
+    ),
     _Read(models.AppPageValue, "url", generated.AppPageValue, "url", "AppPageValue._from_json"),
     _Read(models.AppPageValue, "label", generated.AppPageValue, "label", "AppPageValue._from_json"),
     _Read(models.AppPageValue, "icon", generated.AppPageValue, "icon", "AppPageValue._from_json"),
@@ -2223,6 +2250,75 @@ _READS: tuple[_Read, ...] = (
             models.UnknownMessageEvent,
         )
     ),
+    # -- VerifiedCallerId._from_resource reads a VerifiedCallerId resource ----
+    # (id), its VerifiedCallerIdAttributes, and the `customer` relationship.
+    _Read(
+        models.VerifiedCallerId,
+        "id",
+        generated.VerifiedCallerId,
+        "id",
+        "VerifiedCallerId._from_resource",
+    ),
+    *(
+        _Read(
+            models.VerifiedCallerId,
+            field,
+            generated.VerifiedCallerIdAttributes,
+            key,
+            "VerifiedCallerId._from_resource",
+        )
+        for field, key in (
+            ("e164", "e164"),
+            ("label", "label"),
+            ("state", "state"),
+            ("code_method", "codeMethod"),
+            ("extension", "extension"),
+            ("code_sent_at", "codeSentAt"),
+            ("code_expires_at", "codeExpiresAt"),
+            ("next_code_at", "nextCodeAt"),
+            ("attempts_left", "attemptsLeft"),
+            ("verified_at", "verifiedAt"),
+            ("verified_method", "verifiedMethod"),
+            ("phone_system_list_state", "phoneSystemListState"),
+            ("phone_system_list_reason", "phoneSystemListReason"),
+            ("in_use", "inUse"),
+            ("subscriber_count", "subscriberCount"),
+            ("created_at", "createdAt"),
+            ("updated_at", "updatedAt"),
+        )
+    ),
+    _Read(
+        models.VerifiedCallerId,
+        "customer_id",
+        VerifiedCallerIdRelationships,
+        "customer",
+        "VerifiedCallerId._from_resource",
+    ),
+    # -- CallerIdSubscriber._from_resource reads a CallerIdSubscriber ---------
+    # resource (id) and its inline attributes block.
+    _Read(
+        models.CallerIdSubscriber,
+        "id",
+        generated.CallerIdSubscriber,
+        "id",
+        "CallerIdSubscriber._from_resource",
+    ),
+    *(
+        _Read(
+            models.CallerIdSubscriber,
+            field,
+            CallerIdSubscriberAttributes,
+            key,
+            "CallerIdSubscriber._from_resource",
+        )
+        for field, key in (
+            ("user", "user"),
+            ("domain", "domain"),
+            ("display_name", "displayName"),
+            ("caller_id_number", "callerIdNumber"),
+            ("kind", "kind"),
+        )
+    ),
 )
 
 # Fields a model carries that no `_from_*` classmethod reads off a generated
@@ -2258,6 +2354,15 @@ _EXCLUDED: dict[tuple[type, str], str] = {
         "read off the Idempotent-Replay response HEADER in pbx.py, never off the JSON body"
     ),
     (models.Customer, "raw"): "holds the whole source mapping this object was built from",
+    (models.VerifiedCallerId, "raw"): "holds the whole source mapping this object was built from",
+    (models.VerifiedCallerId, "idempotent_replay"): (
+        "read off the Idempotent-Replay response HEADER in verified_caller_ids.py, never off "
+        "the JSON body"
+    ),
+    (
+        models.CallerIdSubscriber,
+        "raw",
+    ): "holds the whole source mapping this object was built from",
     (
         models.OutboundMessageMediaItem,
         "raw",
@@ -2376,6 +2481,8 @@ _MODELS: tuple[type, ...] = (
     models.MessageFailedEvent,
     models.UnknownMessageEvent,
     models.InboundMessage,
+    models.VerifiedCallerId,
+    models.CallerIdSubscriber,
 )
 
 
@@ -2401,7 +2508,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
     them, in both directions, or this whole test proves nothing about that
     model.
     """
-    assert len(_MODELS) == 34, (
+    assert len(_MODELS) == 36, (
         f"only {[m.__name__ for m in _MODELS]} was searched — the sweep is broken"
     )
 
@@ -2423,7 +2530,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
 
 
 def test_every_field_a_model_reads_exists_in_the_generated_types() -> None:
-    assert len(_READS) == 321, f"{len(_READS)} reads were checked, not 321 — the sweep is broken"
+    assert len(_READS) == 347, f"{len(_READS)} reads were checked, not 347 — the sweep is broken"
 
     failures: list[str] = []
     for read in _READS:
@@ -2556,7 +2663,7 @@ def test_every_member_of_a_webhook_test_result_is_read() -> None:
 @pytest.mark.parametrize(
     ("model", "typed_dict", "size"),
     [
-        (models.AppPage, generated.AppPageAttributes, 4),
+        (models.AppPage, generated.AppPageAttributes, 5),
         (models.AppPageValue, generated.AppPageValue, 3),
     ],
 )
@@ -2568,6 +2675,26 @@ def test_every_member_of_an_app_page_is_read(model: type, typed_dict: type, size
     read = {r.key for r in _READS if r.model is model and r.typed_dict is typed_dict}
 
     assert len(_generated_keys(typed_dict)) == size, "the app page's shape changed"
+    assert read == _generated_keys(typed_dict)
+
+
+@pytest.mark.parametrize(
+    ("model", "typed_dict", "size"),
+    [
+        (models.VerifiedCallerId, generated.VerifiedCallerIdAttributes, 17),
+        (models.CallerIdSubscriber, CallerIdSubscriberAttributes, 5),
+    ],
+)
+def test_every_member_of_a_verified_caller_id_is_read(
+    model: type, typed_dict: type, size: int
+) -> None:
+    """Both directions for a verified caller ID and a user that shows it, as
+    for an app page above: every member the spec gives their attributes is
+    read into a field, and nothing else is.
+    """
+    read = {r.key for r in _READS if r.model is model and r.typed_dict is typed_dict}
+
+    assert len(_generated_keys(typed_dict)) == size, "the caller ID's shape changed"
     assert read == _generated_keys(typed_dict)
 
 

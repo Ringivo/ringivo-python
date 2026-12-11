@@ -5,7 +5,8 @@ cancel one, fetch its pages, read your customers, manage their fax accounts,
 register the webhooks that tell you what happened, and verify what arrives.
 It also reads your customers' phone systems — the subscribers, their
 registrations and the call log — places a call from one, and sets the web
-page their phone apps show in the menu. For text
+page their phone apps show in the menu. It proves a number a customer
+holds elsewhere, so the customer may show it as its caller ID. For text
 messaging it records a text your own system already sent, reads the texts
 sent to your numbers, and parses the `message.*` webhook events.
 
@@ -606,9 +607,11 @@ apps hold the same page.
 
 `page` is the page set for that customer or subscriber itself, None when it
 has none. `effective` is what the apps show, and `source` says where it
-comes from (`subscriber`, `customer` or `default`). Setting and clearing need
-`pbx-app-pages:write`, on a credential for your whole account; reading needs
-`pbx-app-pages:read`.
+comes from (`subscriber`, `role`, `customer` or `default`). On a customer's
+read, `roles` names the phone-system roles of the customer that have a page
+of their own (`Office Manager`); it is None on every other answer. Setting
+and clearing need `pbx-app-pages:write`, on a credential for your whole
+account; reading needs `pbx-app-pages:read`.
 
 ## Call records, subscribers, devices and click-to-dial
 
@@ -1172,6 +1175,83 @@ for item in message.media:
   item's `filename`. It comes from the sender's carrier, so never use it as
   a path on your disk as it is. Pick a file extension from `content_type`.
 
+## Verified caller IDs
+
+A verified caller ID is a number that one of your customers does not hold
+here, but may show as its caller on outbound calls, because a code sent to
+that number proved it. Calls to the number stay with the carrier that has
+it. There are three steps: add the number, send a code, enter the code.
+
+```python
+caller_id = client.verified_caller_ids.create(
+    customer=customer.id,
+    e164="+15105550119",
+    label="Oakland office",
+    right_to_use_confirmed=True,
+)
+
+client.verified_caller_ids.send_code(caller_id.id, code_method="call")
+# The person at the number hears a 6-digit code.
+
+verified = client.verified_caller_ids.verify(caller_id.id, code="407193")
+verified.state  # "verified"
+```
+
+**Add.** `create()` adds the number `unverified` and sends nothing. The
+number is a North American number, `+1` and 10 digits.
+`right_to_use_confirmed=True` is required: it records that the customer has
+the right to use the number. These are refused with an `ApiError` 422 whose
+`code` says why: not `+1` and 10 digits, or a `+1 900` number
+(`validation_failed`); one of the customer's own numbers
+(`number_already_yours`); a number held for another account
+(`number_not_available`); a customer at its limit of caller IDs
+(`caller_id_limit_reached`, 25 by default). The same number twice for one
+customer is a 409 `caller_id_exists`, and its
+`errors[0].meta["verifiedCallerId"]` is the id of the first one. A create
+takes no `Idempotency-Key`.
+
+**Send a code.** `send_code()` sends a 6-digit code by an automated call
+(`call`) or a text message (`text`). For a number that a phone menu
+answers, `extension` gives the keys to press (`ww2` waits one second, then
+presses 2). Send it again with the other method when the first did not reach
+the number. A code costs money, so the API requires an `Idempotency-Key`:
+the client sends yours, or a fresh UUID for each call. To send a request
+again after no answer or a 502, pass your own `idempotency_key` and send it
+again with the same key: the API answers the first request again
+(`idempotent_replay` is True) and sends no second code. The limits are 1
+code to a number each 60 seconds, 5 to a number each day, 20 for a customer
+each day and 100 for your account. A request past a limit is a 429
+`rate_limited` (`errors[0].meta["limit"]` names the limit, `retry_after`
+says when). A `verified` caller ID gets no new code (409
+`caller_id_already_verified`). A number the code cannot reach this way is a
+422 `code_not_deliverable`: use the other method.
+
+**Enter the code.** `verify()` takes the code as a string, so a leading zero
+is kept. A wrong code is a 422 `verification_code_wrong`, and
+`errors[0].meta["attemptsLeft"]` says how many tries are left. After 5 wrong
+codes, or 10 minutes, the code is closed: a 409 `verification_code_closed`
+says to send a new code. The API asks for the same request again after a
+502 (no try was used) and a 503 (the number IS verified; the phone system
+was not told), and a repeat on a `verified` caller ID answers 200 again. A
+request sent again after no answer can use a second try of a code that was
+wrong.
+
+**Use it.** After the verification, each SIP trunk of the customer can send
+the number in less than 2 minutes. The phone system's caller ID list is a
+second step that the API says is NOT LIVE YET: until it is,
+`phone_system_list_state` is None and only the SIP trunks can send the
+number. When it is live, `phone_system_list_state` says when the number is
+in the list (`pending`, `provisioning`, `active` or `failed`, with
+`phone_system_list_reason` saying why). `subscribers()` lists the phone-system
+users that show the number. `delete()` refuses a number that users still
+show (409 `caller_id_in_use`, `errors[0].meta["subscriberCount"]`): change
+their caller ID in the phone system first. A `delete()` answered 500 DID
+remove the caller ID, so the same request sent again answers 404.
+
+`update()` changes the label only. Reading needs `caller-ids:read`, and
+every change needs `caller-ids:write`. Every call answers 404 while
+verified caller IDs are not turned on for your account.
+
 ## The async client
 
 `AsyncRingivo` is the same client for programs already running on asyncio.
@@ -1439,13 +1519,15 @@ told apart only by its title. Match
 `error.status_code == 409 and error.errors and error.errors[0].title == "Change in progress"`,
 and send the same call again after a few seconds.
 
-**Retry with the same `Idempotency-Key`.** For `faxes.send()` and
-`pbx.subscribers.call()`, a retry is safe only when it sends the key the
-first attempt sent: pass your own `idempotency_key` and keep it with the
-queued job. A 409 `idempotency_key_in_use` means the first request with
+**Retry with the same `Idempotency-Key`.** For `faxes.send()`,
+`pbx.subscribers.call()` and `verified_caller_ids.send_code()`, a retry is
+safe only when it sends the key the first attempt sent: pass your own
+`idempotency_key` and keep it with the queued job. A 409 `idempotency_key_in_use` means the first request with
 that key still runs. Send the same request with the same key after
 `retry_after`, and you get the first request's answer. A new key can send
-the fax or ring the phone a second time.
+the fax, ring the phone or send a code a second time.
+`verified_caller_ids.verify()` takes no key: a retry after no answer can use
+a second try of a wrong code.
 
 ```python
 import httpx
@@ -1517,13 +1599,13 @@ when it is `None`, use your own backoff.
 | `client.customers.list(*, ids=None, code=None, after=None, before=None, page_size=None)` | `customers:read` | A `CustomerPage`, newest first: iterable, with `next_cursor`. `ids=` reads several customers by id in one request — the ids `list()` and `get()` hand back — and combines with `code=`. A customer's `id` is what `client.pbx.*.list(customer=...)` takes. |
 | `client.customers.get(customer_id)` | `customers:read` | One `Customer`. A customer that is not on your account is a 404, not a 403. |
 | `client.customers.set_app_page(customer_id, *, url, label, icon=None)` | `pbx-app-pages:write` | Set or replace the customer's app page: the menu entry its users' phone apps show. Returns the `AppPage` as written. Safe to send again. |
-| `client.customers.get_app_page(customer_id)` | `pbx-app-pages:read` | The customer's `AppPage`: its own `page` (None when none), and the `effective` page with its `source`. |
+| `client.customers.get_app_page(customer_id)` | `pbx-app-pages:read` | The customer's `AppPage`: its own `page` (None when none), the `effective` page with its `source`, and the `roles` that have a page of their own. |
 | `client.customers.clear_app_page(customer_id)` | `pbx-app-pages:write` | Remove the customer's app page. 204 also when there was none. |
 | `client.pbx.subscribers.list(*, customer=None, user=None, search=None, kind=None, has_devices=None, after=None, before=None, page_size=None)` | `pbx-users:read` | A `PbxSubscriberPage`: iterable, with `next_cursor`. `user` is an EXACT extension; `search` is the directory search box; `kind` is one word, a comma list or a list of words; `has_devices` narrows to subscribers with (or without) a device. |
 | `client.pbx.subscribers.get(subscriber_id)` | `pbx-users:read` | One `PbxSubscriber`. A subscriber you cannot reach is a 404, not a 403. |
 | `client.pbx.subscribers.call(subscriber_id, *, destination, caller_id=None, auto_answer=False, device=None, idempotency_key=None)` | `pbx-calls:write` | Ring this subscriber and dial `destination`. Returns the accepted `PbxCall` — a 202, an `Idempotency-Key` on every request (yours, or a fresh UUID), and an id that names the call on the phone system rather than a call record. Pass that id to `call_records.list(call_id=...)` once the call has ended. |
 | `client.pbx.subscribers.set_app_page(subscriber_id, *, url, label, icon=None)` | `pbx-app-pages:write` | Set or replace one subscriber's app page; it outranks the customer's. Returns the `AppPage` as written. Safe to send again. |
-| `client.pbx.subscribers.get_app_page(subscriber_id)` | `pbx-app-pages:read` | The subscriber's `AppPage`; `source` is `subscriber`, `customer` or `default`. |
+| `client.pbx.subscribers.get_app_page(subscriber_id)` | `pbx-app-pages:read` | The subscriber's `AppPage`; `source` is `subscriber`, `role`, `customer` or `default`. |
 | `client.pbx.subscribers.clear_app_page(subscriber_id)` | `pbx-app-pages:write` | Remove the subscriber's own page; it then gets the customer's. |
 | `client.pbx.devices.list(*, customer=None, subscriber=None, registered=None, after=None, before=None, page_size=None)` | `pbx-users:read` | A `PbxDevicePage`. `subscriber` is a `subscribers` ID, not an extension. |
 | `client.pbx.devices.get(pbx_device_id)` | `pbx-users:read` | One `PbxDevice` — one registration, not one handset. |
@@ -1537,12 +1619,20 @@ when it is `None`, use your own backoff.
 | `client.inbound_messages.list(*, number=None, from_=None, kind=None, received_after=None, received_before=None, ids=None, after=None, before=None, page_size=None)` | `numbers:read` or `numbers:messaging` | An `InboundMessagePage` of texts sent to your numbers, newest first: iterable, with `next_cursor`. |
 | `client.inbound_messages.get(inbound_message_id)` | `numbers:read` or `numbers:messaging` | One `InboundMessage`. A message to a number you do not carry text messaging for is a 404. |
 | `client.inbound_messages.download_media(item)` | — (the link is the authorization) | The bytes of one `InboundMessageMediaWithLink`, fetched from its `content_url` with no `Authorization` header. `ValueError` when the item has no link. |
+| `client.verified_caller_ids.list(*, customer=None, e164=None, state=None, after=None, before=None, page_size=None)` | `caller-ids:read` | A `VerifiedCallerIdPage`, newest first: iterable, with `next_cursor`. |
+| `client.verified_caller_ids.get(verified_caller_id)` | `caller-ids:read` | One `VerifiedCallerId`. |
+| `client.verified_caller_ids.create(*, customer, e164, right_to_use_confirmed, label=None)` | `caller-ids:write` | Add a number, `unverified`. No `Idempotency-Key`. |
+| `client.verified_caller_ids.send_code(verified_caller_id, *, code_method, extension=None, idempotency_key=None)` | `caller-ids:write` | Send a 6-digit code by a call or a text. Sends an `Idempotency-Key` (yours, or a fresh UUID); `idempotent_replay` marks a replay. |
+| `client.verified_caller_ids.verify(verified_caller_id, *, code)` | `caller-ids:write` | Enter the code: the `VerifiedCallerId`, `verified`. The API asks for it again after a 502 or a 503. |
+| `client.verified_caller_ids.update(verified_caller_id, *, label)` | `caller-ids:write` | Change the label, or remove it with None. |
+| `client.verified_caller_ids.delete(verified_caller_id)` | `caller-ids:write` | Remove the caller ID. A 409 `caller_id_in_use` while users show it. |
+| `client.verified_caller_ids.subscribers(verified_caller_id, *, after=None, before=None, page_size=None)` | `caller-ids:read` | A `CallerIdSubscriberPage`: the phone-system users that show the number. |
 | `webhooks.verify(payload, header, secret, *, tolerance=300)` | — | Raises unless the body is genuine and fresh. |
 | `webhooks.parse_message_event(payload)` | — | A `MessageEvent` from a decoded body: a `MessageReceivedEvent`, `MessageSentEvent`, `MessageDeliveredEvent` or `MessageFailedEvent`, one per event type, or an `UnknownMessageEvent` for anything else. `event.test` is True on a test event. Never raises on content. |
 | `sender_label(text)` | — | A valid record label made from any text. |
 | `is_retryable(error)` | — | Whether the API's contract allows the same call again. |
 
-`AppPage`, `AppPageValue`,
+`AppPage`, `AppPageValue`, `CallerIdSubscriber`, `CallerIdSubscriberPage`,
 `CallRecord`, `CallRecordPage`, `Customer`, `CustomerPage`, `Fax`,
 `FaxAccount`, `FaxAccountNumber`, `FaxAccountPage`, `FaxAccountUser`,
 `FaxAccountUserPage`, `FaxDocument`, `FaxPage`, `InboundMessage`,
@@ -1554,7 +1644,7 @@ when it is `None`, use your own backoff.
 `OutboundMessageMediaItem`, `PbxCall`,
 `PbxDevice`, `PbxDevicePage`, `PbxSubscriber`, `PbxSubscriberPage`, `Recording`,
 `Transcript`, `TranscriptChannel`, `TranscriptSegment`, `UnknownMessageEvent`,
-`WebhookDelivery`, `WebhookDeliveryPage`, `WebhookEndpoint`,
+`VerifiedCallerId`, `VerifiedCallerIdPage`, `WebhookDelivery`, `WebhookDeliveryPage`, `WebhookEndpoint`,
 `WebhookEndpointPage`, `WebhookTestDelivery` and `WebhookTestDeliveryPage`
 are frozen dataclasses, and each keeps the JSON
 it was built from in `.raw` — so a field the API adds after this release

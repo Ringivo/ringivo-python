@@ -75,6 +75,11 @@ a label that keeps the API's label rule.
 `client.inbound_messages` reads the texts somebody sent to your numbers:
 list them, or read one. It needs `numbers:read` or `numbers:messaging`.
 
+`client.verified_caller_ids` proves that a customer controls a number it
+does not hold here, so it may show that number as its caller ID: `create()`
+adds it, `send_code()` sends a 6-digit code to it, and `verify()` takes the
+code. It needs `caller-ids:read` or `caller-ids:write`.
+
 Webhook receivers want `ringivo.webhooks.verify()`, which needs no client
 and no network — it is pure computation, so both clients share the one.
 `ringivo.webhooks.parse_message_event()` reads a verified
@@ -108,6 +113,7 @@ from .async_pbx import (
     AsyncPbxDevices,
     AsyncPbxSubscribers,
 )
+from .async_verified_caller_ids import AsyncVerifiedCallerIds
 from .async_webhook_deliveries import AsyncWebhookDeliveries
 from .async_webhook_endpoints import AsyncWebhookEndpoints
 from .async_webhook_test_deliveries import AsyncWebhookTestDeliveries
@@ -133,6 +139,8 @@ from .messages import Messages, sender_label
 from .models import (
     AppPage,
     AppPageValue,
+    CallerIdSubscriber,
+    CallerIdSubscriberPage,
     CallRecord,
     CallRecordPage,
     Customer,
@@ -172,6 +180,8 @@ from .models import (
     TranscriptChannel,
     TranscriptSegment,
     UnknownMessageEvent,
+    VerifiedCallerId,
+    VerifiedCallerIdPage,
     WebhookDelivery,
     WebhookDeliveryPage,
     WebhookEndpoint,
@@ -180,6 +190,7 @@ from .models import (
     WebhookTestDeliveryPage,
 )
 from .pbx import Pbx, PbxCallRecords, PbxDevices, PbxSubscribers
+from .verified_caller_ids import VerifiedCallerIds
 from .webhook_deliveries import WebhookDeliveries
 from .webhook_endpoints import WebhookEndpoints
 from .webhook_test_deliveries import WebhookTestDeliveries
@@ -200,12 +211,15 @@ __all__ = [
     "AsyncPbxDevices",
     "AsyncPbxSubscribers",
     "AsyncRingivo",
+    "AsyncVerifiedCallerIds",
     "AsyncWebhookDeliveries",
     "AsyncWebhookEndpoints",
     "AsyncWebhookTestDeliveries",
     "AuthenticationError",
     "CallRecord",
     "CallRecordPage",
+    "CallerIdSubscriber",
+    "CallerIdSubscriberPage",
     "Customer",
     "CustomerPage",
     "Customers",
@@ -261,6 +275,9 @@ __all__ = [
     "TranscriptSegment",
     "TranscriptionCappedError",
     "UnknownMessageEvent",
+    "VerifiedCallerId",
+    "VerifiedCallerIdPage",
+    "VerifiedCallerIds",
     "WebhookDeliveries",
     "WebhookDelivery",
     "WebhookDeliveryPage",

@@ -31,6 +31,8 @@ __all__ = [
     "AppPageValue",
     "CallRecord",
     "CallRecordPage",
+    "CallerIdSubscriber",
+    "CallerIdSubscriberPage",
     "Customer",
     "CustomerPage",
     "FailureCause",
@@ -67,6 +69,8 @@ __all__ = [
     "Transcript",
     "TranscriptSegment",
     "UnknownMessageEvent",
+    "VerifiedCallerId",
+    "VerifiedCallerIdPage",
     "WebhookDelivery",
     "WebhookDeliveryPage",
     "WebhookEndpoint",
@@ -1659,9 +1663,17 @@ class AppPage:
     when it has none of its own. `effective` is the page the apps show: to
     this subscriber, or, on a customer, to a subscriber with no page of its
     own. It is None when the menu has no entry. `source` says where
-    `effective` comes from: `subscriber`, `customer` or `default` (a page the
+    `effective` comes from: `subscriber`, `role` (the page of the
+    subscriber's phone-system role), `customer` or `default` (a page the
     provider set for many customers), and None when there is none. It is
     passed through as text, so match the values you know.
+
+    -- roles IS ON A CUSTOMER'S READ ONLY --------------------------------------
+    `roles` is set only by `customers.get_app_page()`: the phone-system roles
+    of the customer that have a page of their own, sorted, as
+    `pbx.subscribers.list()` shows a role in `scope` (`Office Manager`). It is
+    None on every other answer, a set's echo included, because the API does
+    not send the member there; `()` means no role has a page.
 
     -- complete IS NOT PROOF THAT A SET FINISHED -----------------------------
     `complete` is True when the iOS app, the Android app and the web phone
@@ -1676,6 +1688,7 @@ class AppPage:
     complete: bool | None = None
     effective: AppPageValue | None = None
     source: str | None = None
+    roles: tuple[str, ...] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -1689,6 +1702,7 @@ class AppPage:
             complete=_boolean(attributes, "complete"),
             effective=AppPageValue._from_json(_mapping(attributes, "effective")),
             source=_text(attributes, "source"),
+            roles=_strings(attributes, "roles"),
             raw=resource,
         )
 
@@ -1811,6 +1825,171 @@ class CustomerPage:
 
     def __getitem__(self, index: int) -> Customer:
         return self.customers[index]
+
+
+@dataclass(frozen=True)
+class VerifiedCallerId:
+    """A number one of your customers does not hold here, proved by a code.
+
+    `verified_caller_ids.create()`, `get()`, `update()`, `send_code()` and
+    `verify()` return one, and `list()` returns a page of them. `id` is
+    made from the customer and the number, so it is the same after the
+    number is removed and added again. `customer_id` is the customer that
+    may show the number.
+
+    `state` is `unverified` or `verified`; the only change is from the first
+    to the second, and a verification has no expiry. The code members
+    (`code_method`, `extension`, `code_sent_at`, `code_expires_at`,
+    `attempts_left`) describe the OPEN code and are None when none is open.
+    `next_code_at` is the earliest time a new code can be sent, None when
+    one can be sent now. `verified_at` and `verified_method` are None while
+    the number is `unverified`.
+
+    `phone_system_list_state` is the number's state in the caller ID list
+    of the customer's phone system (`pending`, `provisioning`, `active` or
+    `failed`), and None when no list entry is owed. The API says that list
+    is not live yet; until it is, this is None and only the customer's SIP
+    trunks send the number. `in_use` and
+    `subscriber_count` say whether, and how many, phone-system users show
+    the number; both are None when those users could not be read. Text
+    values are passed through as text, so match the values you know.
+
+    `idempotent_replay` is True when the API said this answer of
+    `send_code()` replays an earlier request with the same
+    `Idempotency-Key` (no second code was sent), False for a fresh
+    `send_code()` answer, and None on every other call.
+    """
+
+    id: str
+    e164: str | None = None
+    label: str | None = None
+    state: str | None = None
+    code_method: str | None = None
+    extension: str | None = None
+    code_sent_at: datetime | None = None
+    code_expires_at: datetime | None = None
+    next_code_at: datetime | None = None
+    attempts_left: int | None = None
+    verified_at: datetime | None = None
+    verified_method: str | None = None
+    phone_system_list_state: str | None = None
+    phone_system_list_reason: str | None = None
+    in_use: bool | None = None
+    subscriber_count: int | None = None
+    customer_id: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    idempotent_replay: bool | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def _from_resource(cls, resource: Mapping[str, Any]) -> VerifiedCallerId:
+        """Build from the `verified-caller-ids` resource object any call answers."""
+        attributes = _mapping(resource, "attributes") or {}
+
+        return cls(
+            id=_text(resource, "id") or "",
+            e164=_text(attributes, "e164"),
+            label=_text(attributes, "label"),
+            state=_text(attributes, "state"),
+            code_method=_text(attributes, "codeMethod"),
+            extension=_text(attributes, "extension"),
+            code_sent_at=_parse_datetime(attributes.get("codeSentAt")),
+            code_expires_at=_parse_datetime(attributes.get("codeExpiresAt")),
+            next_code_at=_parse_datetime(attributes.get("nextCodeAt")),
+            attempts_left=_integer(attributes, "attemptsLeft"),
+            verified_at=_parse_datetime(attributes.get("verifiedAt")),
+            verified_method=_text(attributes, "verifiedMethod"),
+            phone_system_list_state=_text(attributes, "phoneSystemListState"),
+            phone_system_list_reason=_text(attributes, "phoneSystemListReason"),
+            in_use=_boolean(attributes, "inUse"),
+            subscriber_count=_integer(attributes, "subscriberCount"),
+            customer_id=_relationship_id(resource, "customer"),
+            created_at=_parse_datetime(attributes.get("createdAt")),
+            updated_at=_parse_datetime(attributes.get("updatedAt")),
+            raw=resource,
+        )
+
+
+@dataclass(frozen=True)
+class VerifiedCallerIdPage:
+    """One page of `verified_caller_ids.list()`, newest first.
+
+    The same shape and the same cursor rules as `FaxAccountPage`.
+    """
+
+    verified_caller_ids: tuple[VerifiedCallerId, ...] = ()
+    next_url: str | None = None
+    next_cursor: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    def __iter__(self) -> Iterator[VerifiedCallerId]:
+        return iter(self.verified_caller_ids)
+
+    def __len__(self) -> int:
+        return len(self.verified_caller_ids)
+
+    def __getitem__(self, index: int) -> VerifiedCallerId:
+        return self.verified_caller_ids[index]
+
+
+@dataclass(frozen=True)
+class CallerIdSubscriber:
+    """One phone-system user that shows a verified caller ID's number.
+
+    `verified_caller_ids.subscribers()` returns a page of them. `id` is the
+    id `pbx.subscribers.get()` takes. `user` is the extension,
+    `caller_id_number` the number the user shows on outbound calls, and
+    `kind` what the row is (`user`, `domain` for the domain template, and
+    so on), passed through as text.
+    """
+
+    id: str
+    user: str | None = None
+    domain: str | None = None
+    display_name: str | None = None
+    caller_id_number: str | None = None
+    kind: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def _from_resource(cls, resource: Mapping[str, Any]) -> CallerIdSubscriber:
+        """Build from one `subscribers` resource object of the list."""
+        attributes = _mapping(resource, "attributes") or {}
+
+        return cls(
+            id=_text(resource, "id") or "",
+            user=_text(attributes, "user"),
+            domain=_text(attributes, "domain"),
+            display_name=_text(attributes, "displayName"),
+            caller_id_number=_text(attributes, "callerIdNumber"),
+            kind=_text(attributes, "kind"),
+            raw=resource,
+        )
+
+
+@dataclass(frozen=True)
+class CallerIdSubscriberPage:
+    """One page of `verified_caller_ids.subscribers()`, extension first.
+
+    The same cursor rules as `FaxAccountPage`. An empty page means no user
+    shows the number, and `verified_caller_ids.delete()` can remove it; a
+    list that could not be read is a 503, never an empty page.
+    """
+
+    subscribers: tuple[CallerIdSubscriber, ...] = ()
+    next_url: str | None = None
+    next_cursor: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    def __iter__(self) -> Iterator[CallerIdSubscriber]:
+        return iter(self.subscribers)
+
+    def __len__(self) -> int:
+        return len(self.subscribers)
+
+    def __getitem__(self, index: int) -> CallerIdSubscriber:
+        return self.subscribers[index]
 
 
 @dataclass(frozen=True)

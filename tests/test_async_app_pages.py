@@ -143,6 +143,7 @@ async def test_get_reads_the_customers_page(
     assert page.page is not None
     assert page.page.url == answer["data"]["attributes"]["page"]["url"]
     assert page.complete is True
+    assert page.roles == ("Office Manager",)
 
 
 @pytest.mark.anyio
