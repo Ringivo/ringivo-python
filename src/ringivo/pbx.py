@@ -56,9 +56,11 @@ months is refused with a 400 carrying `meta: {"filter": {"maxMonths": 13}}`.
 `client.pbx.voicemails` is the fourth collection. A voicemail lives under its
 subscriber, so each call names the subscriber, and the API keeps no copy:
 every read asks the phone system, which can answer 503
-`voicemail_source_unavailable`. It needs its own scope,
-`pbx-voicemails:read`. The audio is a signed link, followed without the
-bearer token, as for a fax's document.
+`voicemail_source_unavailable`. It needs its own scopes,
+`pbx-voicemails:read`, and `pbx-voicemails:write` for its two moves:
+`save()` (or restore from the trash) and `delete()` (to the trash). The audio
+is a signed link, followed without the bearer token, as for a fax's
+document.
 """
 
 from __future__ import annotations
@@ -728,8 +730,10 @@ class PbxVoicemails:
     `retry_after`; `is_retryable()` is True for it. Send the same call again
     after `retry_after` seconds. The client does not retry by itself.
 
-    Needs `pbx-voicemails:read`, which a credential for one customer can
-    hold. The download itself needs no scope: the link is the authorization.
+    Needs `pbx-voicemails:read` to read, and `pbx-voicemails:write` (which
+    includes the read) for `save()` and `delete()`. A credential for one
+    customer can hold either. The download itself needs no scope: the link
+    is the authorization.
     """
 
     def __init__(self, client: Ringivo) -> None:
@@ -789,6 +793,61 @@ class PbxVoicemails:
         """
         response = self._client.request("GET", _voicemail_path(subscriber_id, key))
         return Voicemail._from_resource(_data_object(response.json()))
+
+    def save(self, subscriber_id: str, key: str) -> Voicemail:
+        """Save one voicemail, or restore a deleted one.
+
+        Moves the message to the saved folder, as the phone's own save
+        does: a `new` message becomes `saved`, and a `deleted` one (in the
+        trash) is restored and becomes `saved`. No body is sent.
+
+        THE ANSWER IS WHAT THE MAILBOX SHOWS AFTER THE CHANGE. The API moves
+        the message, reads the mailbox again, and answers the voicemail in
+        the shape of a `list()` item: `content_url` and `segments` are None
+        (read it with `get()` for those). SAFE TO SEND AGAIN: a message that
+        is already saved answers at once and changes nothing.
+
+        Raises:
+            ApiError: 404 with `code == "voicemail_not_found"` when the
+                mailbox holds no voicemail with that key now (a message the
+                phone system already removed from the trash cannot be
+                restored), or `not_found` when no subscriber of yours has
+                that id; 503 `voicemail_source_unavailable`, with
+                `retry_after`, when the phone system did not answer or the
+                mailbox still shows the message where it was. Send the same
+                call again after `retry_after` seconds. The client does not
+                retry by itself.
+
+        Needs `pbx-voicemails:write`.
+        """
+        response = self._client.request("POST", f"{_voicemail_path(subscriber_id, key)}/save")
+        return Voicemail._from_resource(_data_object(response.json()))
+
+    def delete(self, subscriber_id: str, key: str) -> None:
+        """Delete one voicemail: move it to the trash.
+
+        As the phone's own delete does: its `state` becomes `deleted`, and
+        `list(state="deleted")` shows it. The phone system removes it one or
+        two nights later; until then, `save()` restores it. This never
+        removes a message at once.
+
+        Returns None once the mailbox shows the message deleted: the API
+        moves it, reads the mailbox again, and answers 204. SAFE TO SEND
+        AGAIN: a message that is already deleted answers 204 at once.
+
+        Raises:
+            ApiError: 404 `voicemail_not_found` when the mailbox holds no
+                voicemail with that key now (the phone system already
+                removed it from the trash), or `not_found` when no
+                subscriber of yours has that id; 503
+                `voicemail_source_unavailable`, with `retry_after`, when the
+                phone system did not answer or the mailbox still shows the
+                message where it was. Send the same call again after
+                `retry_after` seconds.
+
+        Needs `pbx-voicemails:write`.
+        """
+        self._client.request("DELETE", _voicemail_path(subscriber_id, key))
 
     def download(self, voicemail: Voicemail) -> bytes:
         """The voicemail's audio, `audio/wav`: follow its `content_url`.

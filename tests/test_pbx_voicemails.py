@@ -434,3 +434,97 @@ def test_a_refused_download_is_an_api_error(
     assert caught.value.status_code == status
     assert caught.value.code == code
     assert caught.value.retry_after == retry_after
+
+
+# -- save and delete --------------------------------------------------------------
+
+
+def test_save_posts_no_body_and_reads_the_saved_voicemail(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    # The `saveVoicemail` example: a list item, saved, with no link and no turns.
+    route = respx_mock.post(f"{VOICEMAIL_URL}/save").mock(
+        return_value=httpx.Response(200, json={"data": _list_item(state="saved")})
+    )
+
+    voicemail = client.pbx.voicemails.save(SUBSCRIBER_ID, KEY)
+
+    request = route.calls.last.request
+    assert request.content == b""
+    assert request.headers["authorization"] == "Bearer tok"
+    assert voicemail.key == KEY
+    assert voicemail.state == "saved"
+    assert voicemail.subscriber_id == SUBSCRIBER_ID
+    assert voicemail.content_url is None
+    assert voicemail.segments is None
+
+
+def test_delete_sends_a_delete_and_answers_none_on_204(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.delete(VOICEMAIL_URL).mock(return_value=httpx.Response(204))
+
+    answer = client.pbx.voicemails.delete(SUBSCRIBER_ID, KEY)
+
+    assert answer is None
+    assert route.call_count == 1
+    assert route.calls.last.request.headers["authorization"] == "Bearer tok"
+
+
+_MOVES: dict[str, Callable[[Ringivo, str], object]] = {
+    "save": lambda client, key: client.pbx.voicemails.save(SUBSCRIBER_ID, key),
+    "delete": lambda client, key: client.pbx.voicemails.delete(SUBSCRIBER_ID, key),
+}
+
+
+@pytest.mark.parametrize("move", sorted(_MOVES))
+@pytest.mark.parametrize("key", ["", ".", ".."])
+def test_a_move_refuses_a_key_that_is_not_one_segment_before_any_request(
+    client: Ringivo, respx_mock: respx.MockRouter, move: str, key: str
+) -> None:
+    route = respx_mock.route(host="api.yourprovider.example")
+
+    with pytest.raises(ValueError, match="voicemail id"):
+        _MOVES[move](client, key)
+
+    assert not route.called
+
+
+@pytest.mark.parametrize("move", sorted(_MOVES))
+@pytest.mark.parametrize(
+    ("status", "code", "headers", "retry_after", "retryable"),
+    [
+        # The message left the mailbox (the nightly pass already removed it).
+        (404, "voicemail_not_found", {}, None, False),
+        # No subscriber of yours with that id.
+        (404, "not_found", {}, None, False),
+        # The credential holds pbx-voicemails:read only.
+        (403, "forbidden", {}, None, False),
+        # The phone system did not answer, or the mailbox still shows the
+        # message where it was: send it again after Retry-After.
+        (503, "voicemail_source_unavailable", {"Retry-After": "5"}, 5, True),
+    ],
+)
+def test_a_refused_move_is_a_typed_api_error_and_is_sent_once(
+    client: Ringivo,
+    respx_mock: respx.MockRouter,
+    move: str,
+    status: int,
+    code: str,
+    headers: dict[str, str],
+    retry_after: int | None,
+    retryable: bool,
+) -> None:
+    route = respx_mock.route(host="api.yourprovider.example", path__startswith="/v1/").respond(
+        status, json=_error(status, code), headers=headers
+    )
+
+    with pytest.raises(ApiError) as caught:
+        _MOVES[move](client, KEY)
+
+    assert caught.value.status_code == status
+    assert caught.value.code == code
+    assert caught.value.retry_after == retry_after
+    assert is_retryable(caught.value) is retryable
+    # The client never retries by itself: the retry belongs to the caller.
+    assert route.call_count == 1
