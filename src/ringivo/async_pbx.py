@@ -33,6 +33,8 @@ from .models import (
     PbxSubscriberPage,
     Recording,
     Transcript,
+    Voicemail,
+    VoicemailList,
 )
 from .pbx import (
     _CALL_RECORD_NOUN,
@@ -49,12 +51,22 @@ from .pbx import (
     _kind_param,
     _placed_call,
     _subscriber_page,
+    _voicemail_content_url,
+    _voicemail_list,
+    _voicemail_path,
+    _voicemails_path,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for the type only
     from .async_client import AsyncRingivo
 
-__all__ = ["AsyncPbx", "AsyncPbxCallRecords", "AsyncPbxDevices", "AsyncPbxSubscribers"]
+__all__ = [
+    "AsyncPbx",
+    "AsyncPbxCallRecords",
+    "AsyncPbxDevices",
+    "AsyncPbxSubscribers",
+    "AsyncPbxVoicemails",
+]
 
 
 class AsyncPbx:
@@ -64,6 +76,7 @@ class AsyncPbx:
         self.subscribers = AsyncPbxSubscribers(client)
         self.devices = AsyncPbxDevices(client)
         self.call_records = AsyncPbxCallRecords(client)
+        self.voicemails = AsyncPbxVoicemails(client)
 
 
 class AsyncPbxSubscribers:
@@ -434,3 +447,58 @@ class AsyncPbxCallRecords:
             "POST", _transcript_path(call_record_id, recording_id)
         )
         return Transcript._from_resource(_data_object(response.json()))
+
+
+class AsyncPbxVoicemails:
+    """The `client.pbx.voicemails` namespace on `AsyncRingivo`.
+
+    The awaited twin of `PbxVoicemails`: one subscriber's mailbox, read from
+    the phone system on every call. A 503 `voicemail_source_unavailable`
+    carries `retry_after`. Needs `pbx-voicemails:read`.
+    """
+
+    def __init__(self, client: AsyncRingivo) -> None:
+        self._client = client
+
+    async def list(
+        self,
+        subscriber_id: str,
+        *,
+        state: str | Sequence[str] | None = None,
+    ) -> VoicemailList:
+        """The voicemails in one subscriber's mailbox, newest first.
+
+        The awaited twin of `PbxVoicemails.list`. NOT PAGED;
+        `VoicemailList.truncated` is True when a state held more than 200.
+        `state` is one word, a comma list or a list of words (`new`,
+        `saved`, `deleted`); None is all three.
+
+        Needs `pbx-voicemails:read`.
+        """
+        response = await self._client.request(
+            "GET",
+            _voicemails_path(subscriber_id),
+            params={"filter[state]": _kind_param(state)},
+        )
+        return _voicemail_list(response.json())
+
+    async def get(self, subscriber_id: str, key: str) -> Voicemail:
+        """Read one voicemail, with its audio link and its transcript.
+
+        The awaited twin of `PbxVoicemails.get`. A 404 with
+        `code == "voicemail_not_found"` means the mailbox holds no voicemail
+        with that key now.
+
+        Needs `pbx-voicemails:read`.
+        """
+        response = await self._client.request("GET", _voicemail_path(subscriber_id, key))
+        return Voicemail._from_resource(_data_object(response.json()))
+
+    async def download(self, voicemail: Voicemail) -> bytes:
+        """The voicemail's audio, `audio/wav`: follow its `content_url`.
+
+        The awaited twin of `PbxVoicemails.download`: NO `Authorization`
+        header, the link followed as minted, and a voicemail with no link
+        refused with `ValueError` before any request.
+        """
+        return await self._client._download(_voicemail_content_url(voicemail))

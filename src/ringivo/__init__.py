@@ -107,6 +107,7 @@ from .async_pbx import (
     AsyncPbxCallRecords,
     AsyncPbxDevices,
     AsyncPbxSubscribers,
+    AsyncPbxVoicemails,
 )
 from .async_webhook_deliveries import AsyncWebhookDeliveries
 from .async_webhook_endpoints import AsyncWebhookEndpoints
@@ -172,6 +173,8 @@ from .models import (
     TranscriptChannel,
     TranscriptSegment,
     UnknownMessageEvent,
+    Voicemail,
+    VoicemailList,
     WebhookDelivery,
     WebhookDeliveryPage,
     WebhookEndpoint,
@@ -179,7 +182,7 @@ from .models import (
     WebhookTestDelivery,
     WebhookTestDeliveryPage,
 )
-from .pbx import Pbx, PbxCallRecords, PbxDevices, PbxSubscribers
+from .pbx import Pbx, PbxCallRecords, PbxDevices, PbxSubscribers, PbxVoicemails
 from .webhook_deliveries import WebhookDeliveries
 from .webhook_endpoints import WebhookEndpoints
 from .webhook_test_deliveries import WebhookTestDeliveries
@@ -199,6 +202,7 @@ __all__ = [
     "AsyncPbxCallRecords",
     "AsyncPbxDevices",
     "AsyncPbxSubscribers",
+    "AsyncPbxVoicemails",
     "AsyncRingivo",
     "AsyncWebhookDeliveries",
     "AsyncWebhookEndpoints",
@@ -250,6 +254,7 @@ __all__ = [
     "PbxSubscriber",
     "PbxSubscriberPage",
     "PbxSubscribers",
+    "PbxVoicemails",
     "Recording",
     "RecordingAudioMissingError",
     "Ringivo",
@@ -261,6 +266,8 @@ __all__ = [
     "TranscriptSegment",
     "TranscriptionCappedError",
     "UnknownMessageEvent",
+    "Voicemail",
+    "VoicemailList",
     "WebhookDeliveries",
     "WebhookDelivery",
     "WebhookDeliveryPage",

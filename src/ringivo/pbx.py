@@ -51,6 +51,14 @@ The phone system keeps one table per month, so `started_after` and
 `started_before` decide which tables are opened at all. With no range you
 get the current and previous month — not everything. A range wider than 13
 months is refused with a 400 carrying `meta: {"filter": {"maxMonths": 13}}`.
+
+-- VOICEMAIL IS READ FROM THE PHONE SYSTEM, ONE MAILBOX AT A TIME --------------
+`client.pbx.voicemails` is the fourth collection. A voicemail lives under its
+subscriber, so each call names the subscriber, and the API keeps no copy:
+every read asks the phone system, which can answer 503
+`voicemail_source_unavailable`. It needs its own scope,
+`pbx-voicemails:read`. The audio is a signed link, followed without the
+bearer token, as for a fax's document.
 """
 
 from __future__ import annotations
@@ -74,6 +82,8 @@ from .models import (
     PbxSubscriberPage,
     Recording,
     Transcript,
+    Voicemail,
+    VoicemailList,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for the type only
@@ -81,13 +91,14 @@ if TYPE_CHECKING:  # pragma: no cover - import cycle broken for the type only
 
     from .client import Ringivo
 
-__all__ = ["Pbx", "PbxCallRecords", "PbxDevices", "PbxSubscribers"]
+__all__ = ["Pbx", "PbxCallRecords", "PbxDevices", "PbxSubscribers", "PbxVoicemails"]
 
 #: What `_path_segment` calls each resource in its refusal.
 _SUBSCRIBER_NOUN = "PBX subscriber"
 _DEVICE_NOUN = "PBX device"
 _CALL_RECORD_NOUN = "call record"
 _RECORDING_NOUN = "recording"
+_VOICEMAIL_NOUN = "voicemail"
 
 #: The `type` member the click-to-dial request and its answer both carry.
 #: A call REQUEST is its own resource — it is not a `subscribers` write and not a
@@ -104,12 +115,13 @@ _BARE_STRING_FIELDS = (
 
 
 class Pbx:
-    """The `client.pbx` namespace: three collections and two actions."""
+    """The `client.pbx` namespace: four collections and two actions."""
 
     def __init__(self, client: Ringivo) -> None:
         self.subscribers = PbxSubscribers(client)
         self.devices = PbxDevices(client)
         self.call_records = PbxCallRecords(client)
+        self.voicemails = PbxVoicemails(client)
 
 
 class PbxSubscribers:
@@ -701,6 +713,150 @@ class PbxCallRecords:
         """
         response = self._client.request("POST", _transcript_path(call_record_id, recording_id))
         return Transcript._from_resource(_data_object(response.json()))
+
+
+class PbxVoicemails:
+    """The `client.pbx.voicemails` namespace: one subscriber's mailbox.
+
+    A voicemail lives under its subscriber, so every call names the
+    subscriber first: `list(subscriber_id)`, `get(subscriber_id, key)`.
+    The subscriber's id is from `client.pbx.subscribers`.
+
+    WE KEEP NO COPY. Every read asks the phone system, so a list is what the
+    mailbox holds now. When the phone system does not answer, the API
+    answers 503 with `code == "voicemail_source_unavailable"` and
+    `retry_after`; `is_retryable()` is True for it. Send the same call again
+    after `retry_after` seconds. The client does not retry by itself.
+
+    Needs `pbx-voicemails:read`, which a credential for one customer can
+    hold. The download itself needs no scope: the link is the authorization.
+    """
+
+    def __init__(self, client: Ringivo) -> None:
+        self._client = client
+
+    def list(
+        self,
+        subscriber_id: str,
+        *,
+        state: str | Sequence[str] | None = None,
+    ) -> VoicemailList:
+        """The voicemails in one subscriber's mailbox, newest first.
+
+        NOT PAGED: the API reads a mailbox whole, up to 200 messages in each
+        state. `VoicemailList.truncated` is True when a state held more.
+        The items carry no audio link and no transcript turns; read one
+        with `get()` for those. An empty list is a normal answer.
+
+        Args:
+            subscriber_id: The mailbox's subscriber, a `subscribers` id.
+            state: Only these states: one word (`"new"`), a comma list
+                (`"new,saved"`) or a list of words. The words are `new`,
+                `saved` and `deleted`. A word outside them is refused with a
+                400 that names the accepted words. None, or an empty list,
+                is all three.
+
+        Raises:
+            ApiError: 404 `not_found` when no subscriber of yours has that
+                id (one of another account answers the same way); 503
+                `voicemail_source_unavailable`, with `retry_after`.
+
+        Needs `pbx-voicemails:read`.
+        """
+        response = self._client.request(
+            "GET",
+            _voicemails_path(subscriber_id),
+            params={"filter[state]": _kind_param(state)},
+        )
+        return _voicemail_list(response.json())
+
+    def get(self, subscriber_id: str, key: str) -> Voicemail:
+        """Read one voicemail, with its audio link and its transcript.
+
+        `key` is the `key` of a `list()` item: the file name without
+        `.wav`. The answer carries `content_url` (a new five-minute link on
+        every read; `download()` follows it) and `segments`. Every read
+        writes an audit entry that names your credential.
+
+        Raises:
+            ApiError: 404 with `code == "voicemail_not_found"` when the
+                mailbox holds no voicemail with that key now (a deleted one
+                stays one or two nights), or `not_found` when no subscriber
+                of yours has that id; 503 `voicemail_source_unavailable`,
+                with `retry_after`.
+
+        Needs `pbx-voicemails:read`.
+        """
+        response = self._client.request("GET", _voicemail_path(subscriber_id, key))
+        return Voicemail._from_resource(_data_object(response.json()))
+
+    def download(self, voicemail: Voicemail) -> bytes:
+        """The voicemail's audio, `audio/wav`: follow its `content_url`.
+
+        The download goes out with NO `Authorization` header, through the
+        same unauthenticated connection as `faxes.media()`. The link is
+        followed exactly as the API minted it; the signature covers all of
+        it. Save the bytes with `.wav`, as `content_type` says.
+
+        Args:
+            voicemail: A voicemail read with `get()`. A `list()` item has no
+                link.
+
+        Raises:
+            ValueError: The voicemail has no link (`content_url` is None or
+                empty). No request is sent.
+            ApiError: 403 when the link expired (five minutes after the
+                read) or was changed: call `get()` again for a fresh link;
+                404 `not_found` when the message left the mailbox after the
+                read; 503 `voicemail_source_unavailable`, with
+                `retry_after`.
+
+        No scope is needed for the download itself.
+        """
+        return self._client._download(_voicemail_content_url(voicemail))
+
+
+def _voicemails_path(subscriber_id: str) -> str:
+    """`/v1/pbx/subscribers/{subscriber}/voicemails`, the id escaped inside
+    its own segment and an empty one refused by its name."""
+    return f"/v1/pbx/subscribers/{_path_segment(subscriber_id, noun=_SUBSCRIBER_NOUN)}/voicemails"
+
+
+def _voicemail_path(subscriber_id: str, key: str) -> str:
+    """`/v1/pbx/subscribers/{subscriber}/voicemails/{key}`, each part escaped
+    inside its own segment and an empty one refused by its name."""
+    return f"{_voicemails_path(subscriber_id)}/{_path_segment(key, noun=_VOICEMAIL_NOUN)}"
+
+
+def _voicemail_list(document: Any) -> VoicemailList:
+    """One `GET .../voicemails` body, as the list handed back.
+
+    `meta.truncated` is present and True only when a state held more than
+    one read returns; anything else reads as False.
+    """
+    if not isinstance(document, Mapping):
+        document = {}
+    meta = document.get("meta")
+    return VoicemailList(
+        voicemails=tuple(Voicemail._from_resource(item) for item in _resources(document)),
+        truncated=isinstance(meta, Mapping) and meta.get("truncated") is True,
+        raw=document,
+    )
+
+
+def _voicemail_content_url(voicemail: Voicemail) -> str:
+    """The link `download()` follows, or a refusal before any request.
+
+    A `list()` item has no link by design, and `""` is never sent (the spec
+    says `format: uri`); either one is refused here rather than followed
+    into an `httpx.UnsupportedProtocol`.
+    """
+    if not voicemail.content_url:
+        raise ValueError(
+            "this voicemail has no download link: a list() item carries none. "
+            "Read it with pbx.voicemails.get() for a fresh link."
+        )
+    return voicemail.content_url
 
 
 def _transcript_path(call_record_id: str, recording_id: str) -> str:

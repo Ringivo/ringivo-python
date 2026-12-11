@@ -1,5 +1,22 @@
 # Release notes
 
+## Unreleased — Added
+
+- **Voicemail: `client.pbx.voicemails`.** `list(subscriber_id, *, state=None)`
+  reads one subscriber's mailbox, newest first, as a `VoicemailList`: not
+  paged, with `truncated` True when a state held more than 200 messages.
+  `state` is one word, a comma list or a list of words (`new`, `saved`,
+  `deleted`). `get(subscriber_id, key)` reads one `Voicemail` with
+  `content_url` (a signed link for five minutes, left out of `repr()`) and
+  `segments` (the transcript turns). `download(voicemail)` returns the
+  `audio/wav` bytes, fetched with no `Authorization` header; a voicemail with
+  no link (a `list()` item) raises `ValueError` before any request. The API
+  keeps no copy, so a call can raise `ApiError` 503
+  `voicemail_source_unavailable` with `retry_after`: send it again after
+  that many seconds. Needs `pbx-voicemails:read`. Applies to both clients.
+- **New public names `Voicemail`, `VoicemailList`, `PbxVoicemails` and
+  `AsyncPbxVoicemails`.**
+
 ## 0.26.0 (2026-11-20) — Added
 
 - **The app page: a web page of yours in the menu of your customers' phone

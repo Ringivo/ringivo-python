@@ -67,6 +67,8 @@ __all__ = [
     "Transcript",
     "TranscriptSegment",
     "UnknownMessageEvent",
+    "Voicemail",
+    "VoicemailList",
     "WebhookDelivery",
     "WebhookDeliveryPage",
     "WebhookEndpoint",
@@ -1532,6 +1534,113 @@ def _segments(attributes: Mapping[str, Any]) -> tuple[TranscriptSegment, ...] | 
     if not isinstance(value, list):
         return None
     return tuple(TranscriptSegment._from_json(item) for item in value if isinstance(item, Mapping))
+
+
+@dataclass(frozen=True)
+class Voicemail:
+    """One voicemail in one subscriber's mailbox, from `pbx.voicemails`.
+
+    `list()` answers these without a link and without words: `content_type`,
+    `content_url` and `segments` are None there, which means "not served
+    here". `get()` serves all three.
+
+    `key` is the voicemail's file name without `.wav` (`vm-<call id>`), and
+    it is what `get(subscriber_id, key)` takes. It does not change when the
+    message is saved or deleted. A copy that a forward put in a second
+    mailbox has the same `key` there, so a voicemail is named by the
+    subscriber AND the key, never by the key alone. `id` is
+    `<subscriber id>:<key>`: treat it as opaque. `subscriber_id` is the
+    mailbox's subscriber, read off the resource's relationship.
+
+    `state` is `new`, `saved` or `deleted`. A `deleted` message waits in the
+    trash for one or two nights, then the phone system removes it.
+
+    `transcript_status` is `available`, `failed` or `none`. On `get()`,
+    `segments` holds the turns when it is `available` (today one turn with
+    the whole text, `Speaker 1` on channel 0), and is an empty tuple
+    otherwise. A `none` can become `available` about a minute after the
+    message was left.
+
+    `content_url` is a signed link to the audio, on your own API host, for
+    five minutes. `pbx.voicemails.download()` follows it with no
+    `Authorization` header. Every `get()` makes a new one: do not cache it,
+    do not change it (the signature covers all of it), and do not hand it to
+    anyone else. It is left out of `repr()`, so a logged voicemail does not
+    carry a working link into your logs.
+
+    `from_number` is E.164, and None when the caller was not a number (an
+    extension of the same phone system, for example). `forwarded_from` is the
+    mailbox a forwarded copy came from, and None on the message the call
+    left.
+    """
+
+    id: str
+    key: str | None = None
+    subscriber_id: str | None = None
+    state: str | None = None
+    mailbox: str | None = None
+    domain: str | None = None
+    from_number: str | None = None
+    from_name: str | None = None
+    recorded_at: datetime | None = None
+    duration_seconds: int | None = None
+    forwarded_from: str | None = None
+    transcript_status: str | None = None
+    content_type: str | None = None
+    content_url: str | None = field(default=None, repr=False)
+    segments: tuple[TranscriptSegment, ...] | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def _from_resource(cls, resource: Mapping[str, Any]) -> Voicemail:
+        """Build from one `voicemails` resource object. camelCase keys."""
+        attributes = _mapping(resource, "attributes") or {}
+
+        return cls(
+            id=_text(resource, "id") or "",
+            key=_text(attributes, "key"),
+            subscriber_id=_relationship_id(resource, "subscriber"),
+            state=_text(attributes, "state"),
+            mailbox=_text(attributes, "mailbox"),
+            domain=_text(attributes, "domain"),
+            from_number=_text(attributes, "fromNumber"),
+            from_name=_text(attributes, "fromName"),
+            recorded_at=_parse_datetime(attributes.get("recordedAt")),
+            duration_seconds=_integer(attributes, "durationSeconds"),
+            forwarded_from=_text(attributes, "forwardedFrom"),
+            transcript_status=_text(attributes, "transcriptStatus"),
+            content_type=_text(attributes, "contentType"),
+            content_url=_text(attributes, "contentUrl"),
+            segments=_segments(attributes),
+            raw=resource,
+        )
+
+
+@dataclass(frozen=True)
+class VoicemailList:
+    """One subscriber's mailbox, from `pbx.voicemails.list()`.
+
+    NOT A PAGE: the API reads a mailbox whole and has no cursor, so there is
+    no `next_cursor` here. The voicemails are newest first by `recorded_at`.
+    An empty list is a normal answer: the mailbox holds no message in the
+    states you asked for.
+
+    `truncated` is True when one state held more messages than one read
+    returns (200 in each state), so the oldest may be missing.
+    """
+
+    voicemails: tuple[Voicemail, ...] = ()
+    truncated: bool = False
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    def __iter__(self) -> Iterator[Voicemail]:
+        return iter(self.voicemails)
+
+    def __len__(self) -> int:
+        return len(self.voicemails)
+
+    def __getitem__(self, index: int) -> Voicemail:
+        return self.voicemails[index]
 
 
 @dataclass(frozen=True)
