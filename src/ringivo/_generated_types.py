@@ -125,6 +125,8 @@ ErrorCode: TypeAlias = Literal[
     'transcription_daily_limit_reached',
     'transcript_request_limited',
     'transcription_unavailable',
+    'voicemail_not_found',
+    'voicemail_source_unavailable',
     'media_rejected',
     'media_timeout',
     'media_unreachable',
@@ -2674,6 +2676,51 @@ class TranscriptCollectionItemDocument(TypedDict):
 class TranscriptDocumentResponse(TypedDict):
     data: TranscriptWithSegmentsResource
     meta: NotRequired[CallRecordReadMeta]
+
+
+class VoicemailAttributes(TypedDict):
+    state: Literal['new', 'saved', 'deleted']
+    mailbox: str
+    domain: str
+    fromNumber: str | None
+    fromName: str | None
+    recordedAt: str | None
+    durationSeconds: int | None
+    forwardedFrom: str | None
+    key: str
+    transcriptStatus: Literal['available', 'failed', 'none']
+    contentType: NotRequired[Literal['audio/wav']]
+    contentUrl: NotRequired[str]
+    segments: NotRequired[list[TranscriptSegment]]
+
+
+class VoicemailRelationships(TypedDict):
+    subscriber: NotRequired[RelationshipToOne]
+
+
+class Links(TypedDict):
+    self: str
+
+
+class VoicemailResource(TypedDict):
+    type: Literal['voicemails']
+    id: str
+    attributes: VoicemailAttributes
+    relationships: NotRequired[VoicemailRelationships]
+    links: NotRequired[Links]
+
+
+class Meta5(TypedDict):
+    truncated: NotRequired[bool]
+
+
+class VoicemailCollectionDocument(TypedDict):
+    data: list[VoicemailResource]
+    meta: NotRequired[Meta5]
+
+
+class VoicemailDocument(TypedDict):
+    data: VoicemailResource
 
 
 class CallRecordDocumentResponse(TypedDict):
