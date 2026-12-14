@@ -208,7 +208,7 @@ def _call_record_resource(
         "disposition": "answered",
         "tenantId": TENANT,
         "domain": "acme.example",
-        "territory": "telimatic",
+        "territory": "acme-reseller",
         "fromNumber": "+13025556789",
         "fromExtension": None,
         "fromName": "Dr Bell",
@@ -979,7 +979,7 @@ def test_call_records_get_reads_the_standard_tier_into_the_public_dataclass(
     assert record.disposition == "answered"
     assert record.tenant_id == TENANT
     assert record.domain == "acme.example"
-    assert record.territory == "telimatic"
+    assert record.territory == "acme-reseller"
     assert record.from_number == "+13025556789"
     assert record.from_extension is None
     assert record.from_name == "Dr Bell"

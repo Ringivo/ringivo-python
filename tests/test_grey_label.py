@@ -28,6 +28,7 @@ import codecs
 import pkgutil
 import re
 from pathlib import Path
+from types import ModuleType
 
 import ringivo
 
@@ -251,3 +252,95 @@ def test_no_client_compiles_in_a_base_url_of_its_own() -> None:
     for name, client in clients.items():
         parameter = inspect.signature(client).parameters["base_url"]
         assert parameter.default is inspect.Parameter.empty, f"{name} defaults its base_url"
+
+
+# -- The source distribution ---------------------------------------------------
+# The sdist carries every file the repository does (pyproject.toml lists no
+# sdist subset): the vendored spec, the tests and the scripts too. The wheel
+# scan above does not read them, so this one does, for the platform's own name
+# only (the vendored spec names carriers and standards, which are fine).
+ROOT = Path(__file__).resolve().parent.parent
+BRAND = re.compile(codecs.decode("gryanzvp|gryvzngvp", "rot13"), re.IGNORECASE)
+NOT_SHIPPED = {
+    ".git",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    ".uv",
+}
+
+
+def _source_files() -> list[Path]:
+    return sorted(
+        path
+        for path in ROOT.rglob("*")
+        if path.is_file() and not NOT_SHIPPED.intersection(path.relative_to(ROOT).parts)
+    )
+
+
+def test_no_file_of_the_source_distribution_names_the_platform() -> None:
+    files = _source_files()
+
+    # The DENOMINATOR, named rather than counted: the files most likely to
+    # carry the name, the vendored description first.
+    scanned = {path.relative_to(ROOT).as_posix() for path in files}
+    anchors = {
+        "spec/openapi.yaml",
+        "README.md",
+        "CHANGELOG.md",
+        "pyproject.toml",
+        "scripts/generate.sh",
+        "scripts/neutralize_spec.py",
+        "tests/test_pbx.py",
+    }
+    assert anchors <= scanned, f"the scan of {len(files)} files missed {sorted(anchors - scanned)}"
+
+    offenders = {
+        path.relative_to(ROOT).as_posix(): len(BRAND.findall(text))
+        for path in files
+        if BRAND.search(text := path.read_text(encoding="utf-8", errors="replace"))
+    }
+
+    assert offenders == {}, (
+        f"{len(offenders)} of {len(files)} files name the platform (run scripts/generate.sh, "
+        f"which neutralizes the vendored spec, or reword the file): {offenders}"
+    )
+
+
+def _neutralizer() -> ModuleType:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "neutralize_spec", ROOT / "scripts" / "neutralize_spec.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_spec_neutralizer_takes_every_spelling_out_and_keeps_the_sense() -> None:
+    name = codecs.decode("Gryvzngvp", "rot13")
+    text = (
+        f"connected to {name} over SIP. {name} support can revoke it.\n"
+        f"territory: {name.lower()}\n"
+        f"A name starting\n  `X-{name}` (any case) is refused; a token may not name `X-{name}-*`.\n"
+        f"a pattern starting `X-{name.upper()}` is refused\n"
+    )
+
+    once = _neutralizer().neutralize(text)
+
+    assert not BRAND.search(once), once
+    assert "connected to the platform over SIP" in once
+    assert "your provider's support can revoke" in once
+    assert "territory: platform" in once
+    assert "A name starting\n  with your provider's reserved prefix (any case)" in once
+    assert "may not name a header with that prefix." in once
+    assert "starting with your provider's reserved prefix is refused" in once
+    # Running it again (every spec sync does) changes nothing.
+    assert _neutralizer().neutralize(once) == once

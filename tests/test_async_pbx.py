@@ -160,7 +160,7 @@ def _call_record_resource(*, attributes: dict[str, object] | None = None) -> dic
         "disposition": "answered",
         "tenantId": TENANT,
         "domain": "acme.example",
-        "territory": "telimatic",
+        "territory": "acme-reseller",
         "fromNumber": "+14075550101",
         "fromExtension": "101",
         "fromName": "Ann Perkins",
