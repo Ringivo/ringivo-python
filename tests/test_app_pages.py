@@ -113,6 +113,8 @@ def test_set_sends_flat_json_to_the_customers_page_and_reads_the_answer(
     assert page.complete is attributes["complete"]
     assert _members(page.effective) == attributes["effective"]
     assert page.source == "customer"
+    # A set's echo carries no `roles`: only a read of a customer's page does.
+    assert page.roles is None
     assert page.raw == answer["data"]
 
 
@@ -148,6 +150,8 @@ def test_get_reads_the_customers_page(
     assert _members(page.page) == answer["data"]["attributes"]["page"]
     assert page.complete is True
     assert page.source == "customer"
+    # The roles of the customer that have a page of their own.
+    assert page.roles == ("Office Manager",)
 
 
 def test_a_customer_with_no_page_of_its_own_reads_page_none(
@@ -312,6 +316,7 @@ def test_get_reads_the_subscribers_page(
     assert page.id == SUBSCRIBER_ID
     assert _members(page.page) == answer["data"]["attributes"]["page"]
     assert page.source == "subscriber"
+    assert page.roles is None
 
 
 def test_clear_deletes_the_subscribers_page(respx_mock: respx.MockRouter, client: Ringivo) -> None:
