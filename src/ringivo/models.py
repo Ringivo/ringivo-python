@@ -1182,7 +1182,6 @@ class CallRecord:
     talk_seconds: int | None = None
     release_code: str | None = None
     release_text: str | None = None
-    voicemail_key: str | None = None
     recording_status: str | None = None
     transcript_status: str | None = None
     hidden: bool | None = None
@@ -1205,6 +1204,9 @@ class CallRecord:
     # property below so that reading it can warn.
     _has_recording: bool | None = field(default=None, repr=False)
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+    # Added in 0.27.0 AFTER `raw`, so a positional construction written
+    # against 0.26.0 still puts its mapping in `raw`.
+    voicemail_key: str | None = None
 
     @property
     @deprecated(
@@ -1565,8 +1567,9 @@ class Voicemail:
 
     `transcript_status` is `available`, `failed` or `none`. On `get()`,
     `segments` holds the speaker turns when it is `available` (an older
-    message has one turn with the whole text, `Speaker 1` on channel 0), and
-    is an empty tuple otherwise. A `none` can become `available` about a minute after the
+    message has one turn with the whole text, `Speaker 1` on channel 0). It
+    is an empty tuple otherwise, and also for a message with no speech in it,
+    so check its length before you read `segments[0]`. A `none` can become `available` about a minute after the
     message was left.
 
     `content_url` is a signed link to the audio, on your own API host, for
@@ -1809,8 +1812,10 @@ class AppPage:
     complete: bool | None = None
     effective: AppPageValue | None = None
     source: str | None = None
-    roles: tuple[str, ...] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+    # Added in 0.27.0 AFTER `raw`, so a positional construction written
+    # against 0.26.0 still puts its mapping in `raw`.
+    roles: tuple[str, ...] | None = None
 
     @classmethod
     def _from_resource(cls, resource: Mapping[str, Any]) -> AppPage:

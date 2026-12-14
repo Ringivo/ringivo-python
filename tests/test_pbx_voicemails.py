@@ -15,8 +15,9 @@ Three calls, and what is worth asserting differs between them:
 THE WIRE SHAPES ARE HAND COPIES of the examples in the API description of
 the voicemail routes (`listVoicemails`, `getVoicemail`, `downloadVoicemail`).
 They were written before the vendored `spec/openapi.yaml` carried these
-routes; the generated-types drift lock now checks every member
-`Voicemail` reads against the spec.
+routes. Two tests below read the description's own examples through the
+`openapi_spec` fixture, so a sync that changes an example fails here; the
+generated-types drift lock checks every member `Voicemail` reads.
 """
 
 from __future__ import annotations
@@ -119,6 +120,14 @@ def _read(**attributes: object) -> dict[str, Any]:
     return {"data": _list_item(**{**read, **attributes})}
 
 
+def _spec_example(spec: dict[str, Any], path: str) -> dict[str, Any]:
+    """The 200 example of one voicemail read, as the API description has it."""
+    answer = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/vnd.api+json"]
+    example = answer["example"]
+    assert isinstance(example, dict)
+    return example
+
+
 def _error(status: int, code: str | None) -> dict[str, Any]:
     error: dict[str, Any] = {"status": str(status), "title": "Refused"}
     if code is not None:
@@ -191,6 +200,24 @@ def test_list_reads_every_item_newest_first_with_no_link_and_no_turns(
     assert mailbox[1].state == "saved"
 
 
+def test_the_descriptions_list_example_reads_into_voicemails(
+    client: Ringivo, respx_mock: respx.MockRouter, openapi_spec: dict[str, Any]
+) -> None:
+    example = _spec_example(openapi_spec, "/v1/pbx/subscribers/{subscriber}/voicemails")
+    respx_mock.get(VOICEMAILS_URL).mock(return_value=httpx.Response(200, json=example))
+
+    mailbox = client.pbx.voicemails.list(SUBSCRIBER_ID)
+
+    assert len(mailbox) == len(example["data"])
+    first, wire = mailbox[0], example["data"][0]["attributes"]
+    assert first.key == wire["key"]
+    assert first.state == wire["state"]
+    assert first.from_number == wire["fromNumber"]
+    assert first.call_record_id == wire["callRecordId"]
+    assert first.transcript_status == wire["transcriptStatus"]
+    assert first.subscriber_id == example["data"][0]["relationships"]["subscriber"]["data"]["id"]
+
+
 def test_list_reads_truncated_from_meta(client: Ringivo, respx_mock: respx.MockRouter) -> None:
     respx_mock.get(VOICEMAILS_URL).mock(
         return_value=httpx.Response(200, json={"data": [_list_item()], "meta": {"truncated": True}})
@@ -232,6 +259,26 @@ def test_get_reads_the_link_the_media_type_and_the_turns(
     assert isinstance(segment, TranscriptSegment)
     assert (segment.speaker, segment.channel, segment.start, segment.end) == ("Speaker 1", 0, 0, 44)
     assert segment.text == "Hi, it is Ada. Please call me back about the appointment."
+
+
+def test_the_descriptions_read_example_reads_into_a_voicemail(
+    client: Ringivo, respx_mock: respx.MockRouter, openapi_spec: dict[str, Any]
+) -> None:
+    example = _spec_example(openapi_spec, "/v1/pbx/subscribers/{subscriber}/voicemails/{key}")
+    respx_mock.get(VOICEMAIL_URL).mock(return_value=httpx.Response(200, json=example))
+
+    voicemail = client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+
+    wire = example["data"]["attributes"]
+    assert voicemail.key == wire["key"]
+    assert voicemail.content_type == wire["contentType"]
+    assert voicemail.content_url == wire["contentUrl"]
+    assert voicemail.call_record_id == wire["callRecordId"]
+    assert voicemail.duration_seconds == wire["durationSeconds"]
+    assert voicemail.segments is not None
+    assert [segment.text for segment in voicemail.segments] == [
+        segment["text"] for segment in wire["segments"]
+    ]
 
 
 def test_a_voicemail_with_no_transcript_has_an_empty_tuple_of_turns(

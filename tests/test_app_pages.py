@@ -154,6 +154,23 @@ def test_get_reads_the_customers_page(
     assert page.roles == ("Office Manager",)
 
 
+def test_a_customer_whose_roles_have_no_page_reads_an_empty_tuple_not_none(
+    respx_mock: respx.MockRouter, client: Ringivo, openapi_spec: dict[str, Any]
+) -> None:
+    answer = _example(openapi_spec, CUSTOMER_PATH, "get", "200")
+    answer = {
+        **answer,
+        "data": {**answer["data"], "attributes": {**answer["data"]["attributes"], "roles": []}},
+    }
+    respx_mock.get(CUSTOMER_PAGE_URL).mock(return_value=httpx.Response(200, json=answer))
+
+    with client:
+        page = client.customers.get_app_page(CUSTOMER_ID)
+
+    # `()` is an answer (no role has a page); None means the member was not sent.
+    assert page.roles == ()
+
+
 def test_a_customer_with_no_page_of_its_own_reads_page_none(
     respx_mock: respx.MockRouter, client: Ringivo
 ) -> None:

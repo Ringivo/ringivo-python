@@ -29,11 +29,19 @@
   is the `key` of the voicemail the call left (None when it left none, or the
   API does not send it). `Voicemail.call_record_id` is the id of the call
   record of the call that left the message (None when we hold none).
+  Migration: none; `voicemail_key` is added after `raw`, so positional
+  construction of a `CallRecord` is unchanged.
 - **`AppPage.roles`.** On `customers.get_app_page()`, the phone-system roles
   of the customer that have a page of their own (`("Office Manager",)`); None
-  on every other answer. `AppPage.source` can now be `role`.
+  on every other answer. `AppPage.source` can now be `role`. Migration:
+  none; `roles` is added after `raw`, so positional construction is
+  unchanged.
 - **Vendored API description.** The spec and the generated types are at the
-  current API description, which carries the voicemail routes.
+  current API description, which carries the voicemail routes. In
+  `ringivo._generated_types`, `SipTrunkRelationships` no longer has
+  `emergencyCallerId` (the API made it an attribute of the SIP trunk), and
+  some numbered inline types (`Attributes6`, `Attributes12`, …) are
+  renumbered: a type checker that reads them may need an update.
 
 ## 0.26.0 (2026-11-20) — Added
 
