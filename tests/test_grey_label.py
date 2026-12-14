@@ -328,6 +328,7 @@ def test_the_spec_neutralizer_takes_every_spelling_out_and_keeps_the_sense() -> 
     name = codecs.decode("Gryvzngvp", "rot13")
     text = (
         f"connected to {name} over SIP. {name} support can revoke it.\n"
+        f"calls go to the {name} emergency carrier.\n"
         f"territory: {name.lower()}\n"
         f"A name starting\n  `X-{name}` (any case) is refused; a token may not name `X-{name}-*`.\n"
         f"a pattern starting `X-{name.upper()}` is refused\n"
@@ -337,6 +338,7 @@ def test_the_spec_neutralizer_takes_every_spelling_out_and_keeps_the_sense() -> 
 
     assert not BRAND.search(once), once
     assert "connected to the platform over SIP" in once
+    assert "calls go to the platform emergency carrier." in once
     assert "your provider's support can revoke" in once
     assert "territory: platform" in once
     assert "A name starting\n  with your provider's reserved prefix (any case)" in once

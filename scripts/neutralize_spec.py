@@ -34,6 +34,7 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(rf"`X-(?:{_NAMES})-\*`", re.IGNORECASE), "a header with that prefix"),
     (re.compile(rf"`X-(?:{_NAMES})`", re.IGNORECASE), "your provider's reserved prefix"),
     (re.compile(rf"\b(?:{_NAMES}) support\b", re.IGNORECASE), "your provider's support"),
+    (re.compile(rf"\b([Tt]he) (?:{_CAPITALIZED})\b"), r"\1 platform"),
     (re.compile(rf"\b(?:{_CAPITALIZED})\b"), "the platform"),
     (re.compile(rf"(?:{_NAMES})", re.IGNORECASE), "platform"),
 )
