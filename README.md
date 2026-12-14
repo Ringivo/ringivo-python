@@ -945,6 +945,13 @@ are safe to send again: a message already in the target state answers at
 once. A 404 `voicemail_not_found` on a restore means the phone system has
 already removed the message from the trash.
 
+A call and its voicemail point at each other. `record.voicemail_key` is the
+`key` to pass to `pbx.voicemails.get(record.to_subscriber_id, key)`; it is
+None unless the call ended at a mailbox's voicemail recorder, and it is a
+pointer, not a proof (a caller can hang up before the tone: the read raises
+a 404 `voicemail_not_found`). `voicemail.call_record_id` is the id for
+`pbx.call_records.get()`, and None when we hold no record of that call.
+
 Reading needs `pbx-voicemails:read`; saving and deleting need
 `pbx-voicemails:write`, which includes the read. A credential for one
 customer can hold either.

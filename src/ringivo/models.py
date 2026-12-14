@@ -1137,6 +1137,12 @@ class CallRecord:
     Match on the values you know: a value this release has no word for
     still arrives as itself, never as None.
 
+    `voicemail_key` is the `key` of the voicemail this call left: pass it to
+    `pbx.voicemails.get(record.to_subscriber_id, record.voicemail_key)`. It is
+    None unless the call ended at the voicemail recorder of a mailbox in this
+    record's domain. It is a pointer, not a proof: a caller can hang up
+    before the tone, and then the read raises a 404 `voicemail_not_found`.
+
     `has_recording` is DEPRECATED, and reading it raises a
     `DeprecationWarning`. It is True exactly when `recording_status` is
     `available`, so it cannot tell "on its way" from "never recorded" from
@@ -1176,6 +1182,7 @@ class CallRecord:
     talk_seconds: int | None = None
     release_code: str | None = None
     release_text: str | None = None
+    voicemail_key: str | None = None
     recording_status: str | None = None
     transcript_status: str | None = None
     hidden: bool | None = None
@@ -1235,6 +1242,7 @@ class CallRecord:
             talk_seconds=_integer(attributes, "talkSeconds"),
             release_code=_text(attributes, "releaseCode"),
             release_text=_text(attributes, "releaseText"),
+            voicemail_key=_text(attributes, "voicemailKey"),
             recording_status=_text(attributes, "recordingStatus"),
             transcript_status=_text(attributes, "transcriptStatus"),
             hidden=_boolean(attributes, "hidden"),
@@ -1556,9 +1564,9 @@ class Voicemail:
     trash for one or two nights, then the phone system removes it.
 
     `transcript_status` is `available`, `failed` or `none`. On `get()`,
-    `segments` holds the turns when it is `available` (today one turn with
-    the whole text, `Speaker 1` on channel 0), and is an empty tuple
-    otherwise. A `none` can become `available` about a minute after the
+    `segments` holds the speaker turns when it is `available` (an older
+    message has one turn with the whole text, `Speaker 1` on channel 0), and
+    is an empty tuple otherwise. A `none` can become `available` about a minute after the
     message was left.
 
     `content_url` is a signed link to the audio, on your own API host, for
@@ -1572,6 +1580,12 @@ class Voicemail:
     extension of the same phone system, for example). `forwarded_from` is the
     mailbox a forwarded copy came from, and None on the message the call
     left.
+
+    `call_record_id` is the id of the call record of the call that left the
+    message (`pbx.call_records.get()`). On a forwarded copy it is the call
+    that left the original. It is None when we hold no record of that call:
+    a message older than our call records, or a call whose record has not
+    arrived yet.
     """
 
     id: str
@@ -1585,6 +1599,7 @@ class Voicemail:
     recorded_at: datetime | None = None
     duration_seconds: int | None = None
     forwarded_from: str | None = None
+    call_record_id: str | None = None
     transcript_status: str | None = None
     content_type: str | None = None
     content_url: str | None = field(default=None, repr=False)
@@ -1608,6 +1623,7 @@ class Voicemail:
             recorded_at=_parse_datetime(attributes.get("recordedAt")),
             duration_seconds=_integer(attributes, "durationSeconds"),
             forwarded_from=_text(attributes, "forwardedFrom"),
+            call_record_id=_text(attributes, "callRecordId"),
             transcript_status=_text(attributes, "transcriptStatus"),
             content_type=_text(attributes, "contentType"),
             content_url=_text(attributes, "contentUrl"),

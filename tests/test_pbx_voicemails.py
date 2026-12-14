@@ -14,9 +14,9 @@ Three calls, and what is worth asserting differs between them:
 
 THE WIRE SHAPES ARE HAND COPIES of the examples in the API description of
 the voicemail routes (`listVoicemails`, `getVoicemail`, `downloadVoicemail`).
-The vendored `spec/openapi.yaml` does not carry them yet, so these tests
-cannot read them from it as tests/conftest.py's `spec` fixture does for the
-older routes. When a spec sync brings them, read the examples from there.
+They were written before the vendored `spec/openapi.yaml` carried these
+routes; the generated-types drift lock now checks every member
+`Voicemail` reads against the spec.
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ VOICEMAIL_URL = f"{VOICEMAILS_URL}/{KEY}"
 CONTENT_URL = (
     f"{VOICEMAIL_URL}/content?domain=acme.example&expires=1796942339&user=101&signature=c2lnbmVk"
 )
+CALL_RECORD_ID = "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d90"
 TENANT = "0198c4a1-3d4e-7f50-a1b2-c3d4e5f6a7b8"
 SCOPES = ["pbx-voicemails:read"]
 
@@ -90,6 +91,7 @@ def _list_item(**attributes: object) -> dict[str, Any]:
             "durationSeconds": 44,
             "forwardedFrom": None,
             "key": KEY,
+            "callRecordId": CALL_RECORD_ID,
             "transcriptStatus": "available",
             **attributes,
         },
@@ -180,6 +182,7 @@ def test_list_reads_every_item_newest_first_with_no_link_and_no_turns(
     assert first.recorded_at.isoformat() == "2026-12-09T15:30:12+00:00"
     assert first.duration_seconds == 44
     assert first.forwarded_from is None
+    assert first.call_record_id == CALL_RECORD_ID
     assert first.transcript_status == "available"
     # The list serves none of the three: None means "not served here".
     assert first.content_type is None
@@ -255,6 +258,19 @@ def test_a_forwarded_copy_names_the_mailbox_it_came_from_and_a_non_number_caller
 
     assert voicemail.forwarded_from == "102"
     assert voicemail.from_number is None
+
+
+def test_a_voicemail_whose_call_we_hold_no_record_of_has_no_call_record_id(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(VOICEMAIL_URL).mock(
+        return_value=httpx.Response(200, json=_read(callRecordId=None))
+    )
+
+    voicemail = client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+
+    assert voicemail.call_record_id is None
+    assert voicemail.key == KEY
 
 
 def test_the_signed_link_stays_out_of_repr(client: Ringivo, respx_mock: respx.MockRouter) -> None:

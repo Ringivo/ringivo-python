@@ -25,6 +25,15 @@
   Applies to both clients.
 - **New public names `Voicemail`, `VoicemailList`, `PbxVoicemails` and
   `AsyncPbxVoicemails`.**
+- **A call and its voicemail point at each other.** `CallRecord.voicemail_key`
+  is the `key` of the voicemail the call left (None when it left none, or the
+  API does not send it). `Voicemail.call_record_id` is the id of the call
+  record of the call that left the message (None when we hold none).
+- **`AppPage.roles`.** On `customers.get_app_page()`, the phone-system roles
+  of the customer that have a page of their own (`("Office Manager",)`); None
+  on every other answer. `AppPage.source` can now be `role`.
+- **Vendored API description.** The spec and the generated types are at the
+  current API description, which carries the voicemail routes.
 
 ## 0.26.0 (2026-11-20) — Added
 

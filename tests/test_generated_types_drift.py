@@ -1041,6 +1041,13 @@ _READS: tuple[_Read, ...] = (
     ),
     _Read(
         models.CallRecord,
+        "voicemail_key",
+        generated.CallRecordAttributes,
+        "voicemailKey",
+        "CallRecord._from_resource",
+    ),
+    _Read(
+        models.CallRecord,
         "recording_status",
         generated.CallRecordAttributes,
         "recordingStatus",
@@ -1166,6 +1173,114 @@ _READS: tuple[_Read, ...] = (
         generated.CallRecordRelationships,
         "toSubscriber",
         "CallRecord._from_resource",
+    ),
+    # -- Voicemail._from_resource reads a VoicemailResource (id) + its -------
+    # VoicemailAttributes, plus the subscriber linkage.
+    _Read(models.Voicemail, "id", generated.VoicemailResource, "id", "Voicemail._from_resource"),
+    _Read(
+        models.Voicemail,
+        "key",
+        generated.VoicemailAttributes,
+        "key",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "state",
+        generated.VoicemailAttributes,
+        "state",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "mailbox",
+        generated.VoicemailAttributes,
+        "mailbox",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "domain",
+        generated.VoicemailAttributes,
+        "domain",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "from_number",
+        generated.VoicemailAttributes,
+        "fromNumber",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "from_name",
+        generated.VoicemailAttributes,
+        "fromName",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "recorded_at",
+        generated.VoicemailAttributes,
+        "recordedAt",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "duration_seconds",
+        generated.VoicemailAttributes,
+        "durationSeconds",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "forwarded_from",
+        generated.VoicemailAttributes,
+        "forwardedFrom",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "call_record_id",
+        generated.VoicemailAttributes,
+        "callRecordId",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "transcript_status",
+        generated.VoicemailAttributes,
+        "transcriptStatus",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "content_type",
+        generated.VoicemailAttributes,
+        "contentType",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "content_url",
+        generated.VoicemailAttributes,
+        "contentUrl",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "segments",
+        generated.VoicemailAttributes,
+        "segments",
+        "Voicemail._from_resource",
+    ),
+    _Read(
+        models.Voicemail,
+        "subscriber_id",
+        generated.VoicemailRelationships,
+        "subscriber",
+        "Voicemail._from_resource",
     ),
     # -- Recording._from_resource reads a RecordingResource (id) + its ------
     # RecordingAttributes. The keys are camelCase (`byteSize`, `contentUrl`,
@@ -2257,6 +2372,7 @@ _EXCLUDED: dict[tuple[type, str], str] = {
     (models.PbxDevice, "raw"): "holds the whole source mapping this object was built from",
     (models.CallRecord, "raw"): "holds the whole source mapping this object was built from",
     (models.Recording, "raw"): "holds the whole source mapping this object was built from",
+    (models.Voicemail, "raw"): "holds the whole source mapping this object was built from",
     (models.Transcript, "raw"): "holds the whole source mapping this object was built from",
     (models.TranscriptSegment, "raw"): "holds the whole source mapping this object was built from",
     (models.TranscriptChannel, "raw"): "holds the whole source mapping this object was built from",
@@ -2348,10 +2464,8 @@ _NOT_READ: dict[tuple[type, str], str] = {
 # module-level helpers, not a method models.py owns. This test's scope is
 # "what models.py reads"; a drift lock for those modules' own reads would be a
 # second test.
-# NOT HERE YET: `Voicemail` and `VoicemailList` (pbx.voicemails). The vendored
-# spec predates the voicemail routes, so `_generated_types` has no
-# `VoicemailAttributes` to lock their reads against. Add both, with their
-# reads, in the change that vendors a spec carrying `VoicemailResource`.
+# `VoicemailList` is left out by the same rule: pbx.py builds it, reading
+# `meta.truncated` itself, as the namespace modules build their pages.
 _MODELS: tuple[type, ...] = (
     models.FaxDocument,
     models.Fax,
@@ -2366,6 +2480,7 @@ _MODELS: tuple[type, ...] = (
     models.PbxDevice,
     models.CallRecord,
     models.Recording,
+    models.Voicemail,
     models.Transcript,
     models.TranscriptSegment,
     models.TranscriptChannel,
@@ -2412,7 +2527,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
     them, in both directions, or this whole test proves nothing about that
     model.
     """
-    assert len(_MODELS) == 34, (
+    assert len(_MODELS) == 35, (
         f"only {[m.__name__ for m in _MODELS]} was searched — the sweep is broken"
     )
 
@@ -2434,7 +2549,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
 
 
 def test_every_field_a_model_reads_exists_in_the_generated_types() -> None:
-    assert len(_READS) == 322, f"{len(_READS)} reads were checked, not 322 — the sweep is broken"
+    assert len(_READS) == 339, f"{len(_READS)} reads were checked, not 339 — the sweep is broken"
 
     failures: list[str] = []
     for read in _READS:

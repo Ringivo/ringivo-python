@@ -223,6 +223,7 @@ def _call_record_resource(
         "talkSeconds": 60,
         "releaseCode": "end",
         "releaseText": "Orig: Bye",
+        "voicemailKey": None,
         "hasRecording": True,
         "recordingStatus": "available",
         "transcriptStatus": "none",
@@ -990,6 +991,7 @@ def test_call_records_get_reads_the_standard_tier_into_the_public_dataclass(
     assert record.talk_seconds == 60
     assert record.release_code == "end"
     assert record.release_text == "Orig: Bye"
+    assert record.voicemail_key is None
     assert record.hidden is False
     assert record.recording_status == "available"
     assert record.transcript_status == "none"
@@ -1000,6 +1002,24 @@ def test_call_records_get_reads_the_standard_tier_into_the_public_dataclass(
     # with an explicit null linkage rather than by leaving the member out.
     assert record.from_subscriber_id is None
     assert record.to_subscriber_id == USER_ID
+
+
+def test_a_call_that_left_a_voicemail_names_its_key(
+    respx_mock: respx.MockRouter, client: Ringivo
+) -> None:
+    key = "vm-20260912140004000002-00112233445566778899aabbccddeeff"
+    respx_mock.get(CALL_RECORD_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={"data": _call_record_resource(attributes={"voicemailKey": key})},
+        )
+    )
+
+    with client:
+        record = client.pbx.call_records.get(CALL_RECORD_ID)
+
+    # The pair `pbx.voicemails.get()` takes: the mailbox's subscriber and the key.
+    assert (record.to_subscriber_id, record.voicemail_key) == (USER_ID, key)
 
 
 def test_call_records_get_leaves_the_extended_tier_none_when_not_asked_for(
