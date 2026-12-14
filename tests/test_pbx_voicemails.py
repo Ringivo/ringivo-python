@@ -6,18 +6,22 @@ Three calls, and what is worth asserting differs between them:
   list of words, and leaves it off for "all three". That is not observable
   from the return value. It also reads `meta.truncated`, the one sign that
   the mailbox held more than one read returns.
-- `get()` reads the three members the list never carries: `content_type`,
-  `content_url` and `segments`. The link must stay out of `repr()`.
+- `get()` reads the two members the list never carries: `content_type` and
+  `content_url`. The link must stay out of `repr()`.
+- `transcript()` reads our transcript of one voicemail from its own
+  sub-resource, `.../voicemails/{key}/transcript`: plain text, no turns.
 - `download()` follows the link WITHOUT the bearer token. The link is on the
   same API host the token goes to, which is why that is asserted, and not
   assumed.
 
 THE WIRE SHAPES ARE HAND COPIES of the examples in the API description of
-the voicemail routes (`listVoicemails`, `getVoicemail`, `downloadVoicemail`).
+the voicemail routes (`listVoicemails`, `getVoicemail`, `downloadVoicemail`,
+`getVoicemailTranscript`).
 They were written before the vendored `spec/openapi.yaml` carried these
-routes. Two tests below read the description's own examples through the
+routes. Three tests below read the description's own examples through the
 `openapi_spec` fixture, so a sync that changes an example fails here; the
-generated-types drift lock checks every member `Voicemail` reads.
+generated-types drift lock checks every member `Voicemail` and
+`VoicemailTranscript` read.
 """
 
 from __future__ import annotations
@@ -32,9 +36,9 @@ import respx
 from ringivo import (
     ApiError,
     Ringivo,
-    TranscriptSegment,
     Voicemail,
     VoicemailList,
+    VoicemailTranscript,
     __version__,
     is_retryable,
 )
@@ -45,6 +49,7 @@ SUBSCRIBER_ID = "6f98cc5d-5248-5100-9967-8606e2993077"
 KEY = "vm-20261209153012004211-6cc082866aafdc5dee7a480c2d339c76"
 VOICEMAILS_URL = f"{BASE_URL}/v1/pbx/subscribers/{SUBSCRIBER_ID}/voicemails"
 VOICEMAIL_URL = f"{VOICEMAILS_URL}/{KEY}"
+TRANSCRIPT_URL = f"{VOICEMAIL_URL}/transcript"
 CONTENT_URL = (
     f"{VOICEMAIL_URL}/content?domain=acme.example&expires=1796942339&user=101&signature=c2lnbmVk"
 )
@@ -103,21 +108,29 @@ def _list_item(**attributes: object) -> dict[str, Any]:
 
 def _read(**attributes: object) -> dict[str, Any]:
     """One voicemail as `getVoicemail` answers it: the list item plus its
-    link, its media type and its turns."""
-    read: dict[str, object] = {
-        "contentType": "audio/wav",
-        "contentUrl": CONTENT_URL,
-        "segments": [
-            {
-                "speaker": "Speaker 1",
-                "channel": 0,
-                "start": 0,
-                "end": 44,
-                "text": "Hi, it is Ada. Please call me back about the appointment.",
-            }
-        ],
-    }
+    link and its media type."""
+    read: dict[str, object] = {"contentType": "audio/wav", "contentUrl": CONTENT_URL}
     return {"data": _list_item(**{**read, **attributes})}
+
+
+def _transcript(**attributes: object) -> dict[str, Any]:
+    """One transcript as `getVoicemailTranscript` answers it."""
+    return {
+        "data": {
+            "type": "voicemail-transcripts",
+            "id": f"{SUBSCRIBER_ID}:{KEY}",
+            "attributes": {
+                "text": "Hi, it is Ada. Please call me back about the appointment.",
+                "language": "en-US",
+                "createdAt": "2026-12-09T15:31:02Z",
+                **attributes,
+            },
+            "relationships": {
+                "voicemail": {"data": {"type": "voicemails", "id": f"{SUBSCRIBER_ID}:{KEY}"}}
+            },
+            "links": {"self": TRANSCRIPT_URL},
+        }
+    }
 
 
 def _spec_example(spec: dict[str, Any], path: str) -> dict[str, Any]:
@@ -193,10 +206,9 @@ def test_list_reads_every_item_newest_first_with_no_link_and_no_turns(
     assert first.forwarded_from is None
     assert first.call_record_id == CALL_RECORD_ID
     assert first.transcript_status == "available"
-    # The list serves none of the three: None means "not served here".
+    # The list serves neither: None means "not served here".
     assert first.content_type is None
     assert first.content_url is None
-    assert first.segments is None
     assert mailbox[1].state == "saved"
 
 
@@ -241,7 +253,7 @@ def test_an_empty_mailbox_is_an_empty_list_not_an_error(
 # -- get --------------------------------------------------------------------------
 
 
-def test_get_reads_the_link_the_media_type_and_the_turns(
+def test_get_reads_the_link_and_the_media_type(
     client: Ringivo, respx_mock: respx.MockRouter
 ) -> None:
     route = respx_mock.get(VOICEMAIL_URL).mock(return_value=httpx.Response(200, json=_read()))
@@ -254,11 +266,6 @@ def test_get_reads_the_link_the_media_type_and_the_turns(
     assert voicemail.subscriber_id == SUBSCRIBER_ID
     assert voicemail.content_type == "audio/wav"
     assert voicemail.content_url == CONTENT_URL
-    assert voicemail.segments is not None
-    (segment,) = voicemail.segments
-    assert isinstance(segment, TranscriptSegment)
-    assert (segment.speaker, segment.channel, segment.start, segment.end) == ("Speaker 1", 0, 0, 44)
-    assert segment.text == "Hi, it is Ada. Please call me back about the appointment."
 
 
 def test_the_descriptions_read_example_reads_into_a_voicemail(
@@ -275,23 +282,82 @@ def test_the_descriptions_read_example_reads_into_a_voicemail(
     assert voicemail.content_url == wire["contentUrl"]
     assert voicemail.call_record_id == wire["callRecordId"]
     assert voicemail.duration_seconds == wire["durationSeconds"]
-    assert voicemail.segments is not None
-    assert [segment.text for segment in voicemail.segments] == [
-        segment["text"] for segment in wire["segments"]
-    ]
+    assert voicemail.transcript_status == wire["transcriptStatus"]
 
 
-def test_a_voicemail_with_no_transcript_has_an_empty_tuple_of_turns(
+# -- transcript -------------------------------------------------------------------
+
+
+def test_transcript_reads_the_plain_text_of_its_own_sub_resource(
     client: Ringivo, respx_mock: respx.MockRouter
 ) -> None:
-    respx_mock.get(VOICEMAIL_URL).mock(
-        return_value=httpx.Response(200, json=_read(transcriptStatus="failed", segments=[]))
+    route = respx_mock.get(TRANSCRIPT_URL).mock(
+        return_value=httpx.Response(200, json=_transcript())
     )
 
-    voicemail = client.pbx.voicemails.get(SUBSCRIBER_ID, KEY)
+    transcript = client.pbx.voicemails.transcript(SUBSCRIBER_ID, KEY)
 
-    assert voicemail.transcript_status == "failed"
-    assert voicemail.segments == ()
+    assert isinstance(transcript, VoicemailTranscript)
+    assert route.calls.last.request.headers["authorization"] == "Bearer tok"
+    assert transcript.id == f"{SUBSCRIBER_ID}:{KEY}"
+    assert transcript.voicemail_id == f"{SUBSCRIBER_ID}:{KEY}"
+    assert transcript.text == "Hi, it is Ada. Please call me back about the appointment."
+    assert transcript.language == "en-US"
+    assert transcript.created_at is not None
+    assert transcript.created_at.isoformat() == "2026-12-09T15:31:02+00:00"
+
+
+def test_the_descriptions_transcript_example_reads_into_a_transcript(
+    client: Ringivo, respx_mock: respx.MockRouter, openapi_spec: dict[str, Any]
+) -> None:
+    example = _spec_example(
+        openapi_spec, "/v1/pbx/subscribers/{subscriber}/voicemails/{key}/transcript"
+    )
+    respx_mock.get(TRANSCRIPT_URL).mock(return_value=httpx.Response(200, json=example))
+
+    transcript = client.pbx.voicemails.transcript(SUBSCRIBER_ID, KEY)
+
+    wire = example["data"]
+    assert transcript.id == wire["id"]
+    assert transcript.text == wire["attributes"]["text"]
+    assert transcript.language == wire["attributes"]["language"]
+    assert transcript.voicemail_id == wire["relationships"]["voicemail"]["data"]["id"]
+
+
+def test_a_message_with_no_speech_has_an_empty_text_not_none(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(TRANSCRIPT_URL).mock(return_value=httpx.Response(200, json=_transcript(text="")))
+
+    assert client.pbx.voicemails.transcript(SUBSCRIBER_ID, KEY).text == ""
+
+
+def test_a_voicemail_we_did_not_transcribe_is_a_404_voicemail_transcript_not_found(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(TRANSCRIPT_URL).respond(404, json=_error(404, "voicemail_transcript_not_found"))
+
+    with pytest.raises(ApiError) as caught:
+        client.pbx.voicemails.transcript(SUBSCRIBER_ID, KEY)
+
+    assert caught.value.status_code == 404
+    assert caught.value.code == "voicemail_transcript_not_found"
+    assert is_retryable(caught.value) is False
+
+
+def test_transcript_keeps_the_key_inside_its_own_path_segment(
+    client: Ringivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.route(host="api.yourprovider.example", method="GET").respond(
+        404, json=_error(404, "voicemail_not_found")
+    )
+
+    with pytest.raises(ApiError):
+        client.pbx.voicemails.transcript(SUBSCRIBER_ID, "../../devices")
+
+    assert route.calls.last.request.url.raw_path == (
+        f"/v1/pbx/subscribers/{SUBSCRIBER_ID}/voicemails/..%2F..%2Fdevices/transcript".encode()
+    )
 
 
 def test_a_forwarded_copy_names_the_mailbox_it_came_from_and_a_non_number_caller_is_none(
@@ -359,12 +425,13 @@ def test_a_key_stays_inside_its_own_path_segment(
     )
 
 
-# -- refusals of list() and get() ---------------------------------------------------
+# -- refusals of list(), get() and transcript() --------------------------------------
 
 
 _CALLS: dict[str, Callable[[Ringivo], object]] = {
     "list": lambda client: client.pbx.voicemails.list(SUBSCRIBER_ID),
     "get": lambda client: client.pbx.voicemails.get(SUBSCRIBER_ID, KEY),
+    "transcript": lambda client: client.pbx.voicemails.transcript(SUBSCRIBER_ID, KEY),
 }
 
 
@@ -519,7 +586,6 @@ def test_save_posts_no_body_and_reads_the_saved_voicemail(
     assert voicemail.state == "saved"
     assert voicemail.subscriber_id == SUBSCRIBER_ID
     assert voicemail.content_url is None
-    assert voicemail.segments is None
 
 
 def test_delete_sends_a_delete_and_answers_none_on_204(

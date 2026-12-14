@@ -15,7 +15,14 @@ import httpx
 import pytest
 import respx
 
-from ringivo import ApiError, AsyncRingivo, Voicemail, __version__, is_retryable
+from ringivo import (
+    ApiError,
+    AsyncRingivo,
+    Voicemail,
+    VoicemailTranscript,
+    __version__,
+    is_retryable,
+)
 
 BASE_URL = "https://api.yourprovider.example"
 TOKEN_URL = f"{BASE_URL}/oauth/token"
@@ -109,7 +116,7 @@ async def test_get_reads_one_voicemail_with_its_link(
     respx_mock.get(VOICEMAIL_URL).mock(
         return_value=httpx.Response(
             200,
-            json={"data": _resource(contentType="audio/wav", contentUrl=CONTENT_URL, segments=[])},
+            json={"data": _resource(contentType="audio/wav", contentUrl=CONTENT_URL)},
         )
     )
 
@@ -119,7 +126,57 @@ async def test_get_reads_one_voicemail_with_its_link(
     assert voicemail.subscriber_id == SUBSCRIBER_ID
     assert voicemail.content_type == "audio/wav"
     assert voicemail.content_url == CONTENT_URL
-    assert voicemail.segments == ()
+
+
+@pytest.mark.anyio
+async def test_transcript_reads_the_plain_text_of_its_own_sub_resource(
+    client: AsyncRingivo, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.get(f"{VOICEMAIL_URL}/transcript").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "data": {
+                    "type": "voicemail-transcripts",
+                    "id": f"{SUBSCRIBER_ID}:{KEY}",
+                    "attributes": {
+                        "text": "Please call me back.",
+                        "language": "en-US",
+                        "createdAt": "2026-12-09T15:31:02Z",
+                    },
+                    "relationships": {
+                        "voicemail": {
+                            "data": {"type": "voicemails", "id": f"{SUBSCRIBER_ID}:{KEY}"}
+                        }
+                    },
+                }
+            },
+        )
+    )
+
+    async with client:
+        transcript = await client.pbx.voicemails.transcript(SUBSCRIBER_ID, KEY)
+
+    assert isinstance(transcript, VoicemailTranscript)
+    assert route.calls.last.request.headers["authorization"] == "Bearer tok"
+    assert transcript.text == "Please call me back."
+    assert transcript.language == "en-US"
+    assert transcript.voicemail_id == f"{SUBSCRIBER_ID}:{KEY}"
+
+
+@pytest.mark.anyio
+async def test_a_voicemail_we_did_not_transcribe_is_a_404_voicemail_transcript_not_found(
+    client: AsyncRingivo, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(f"{VOICEMAIL_URL}/transcript").respond(
+        404, json={"errors": [{"status": "404", "code": "voicemail_transcript_not_found"}]}
+    )
+
+    async with client:
+        with pytest.raises(ApiError) as caught:
+            await client.pbx.voicemails.transcript(SUBSCRIBER_ID, KEY)
+
+    assert caught.value.code == "voicemail_transcript_not_found"
 
 
 @pytest.mark.anyio

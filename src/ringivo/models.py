@@ -1550,9 +1550,8 @@ def _segments(attributes: Mapping[str, Any]) -> tuple[TranscriptSegment, ...] | 
 class Voicemail:
     """One voicemail in one subscriber's mailbox, from `pbx.voicemails`.
 
-    `list()` answers these without a link and without words: `content_type`,
-    `content_url` and `segments` are None there, which means "not served
-    here". `get()` serves all three.
+    `list()` answers these without a link: `content_type` and `content_url`
+    are None there, which means "not served here". `get()` serves both.
 
     `key` is the voicemail's file name without `.wav` (`vm-<call id>`), and
     it is what `get(subscriber_id, key)` takes. It does not change when the
@@ -1565,12 +1564,13 @@ class Voicemail:
     `state` is `new`, `saved` or `deleted`. A `deleted` message waits in the
     trash for one or two nights, then the phone system removes it.
 
-    `transcript_status` is `available`, `failed` or `none`. On `get()`,
-    `segments` holds the speaker turns when it is `available` (an older
-    message has one turn with the whole text, `Speaker 1` on channel 0). It
-    is an empty tuple otherwise, and also for a message with no speech in it,
-    so check its length before you read `segments[0]`. A `none` can become `available` about a minute after the
-    message was left.
+    `transcript_status` is `available` or `none`. `available` means we
+    transcribed the message: read its words with
+    `pbx.voicemails.transcript(subscriber_id, key)`. `none` means we did not
+    (an older message, transcription off, or not transcribed yet); it can
+    become `available` about a minute after the message was left. The words
+    are never on the voicemail itself, and the phone system's own transcript
+    is never served.
 
     `content_url` is a signed link to the audio, on your own API host, for
     five minutes. `pbx.voicemails.download()` follows it with no
@@ -1606,7 +1606,6 @@ class Voicemail:
     transcript_status: str | None = None
     content_type: str | None = None
     content_url: str | None = field(default=None, repr=False)
-    segments: tuple[TranscriptSegment, ...] | None = None
     raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
     @classmethod
@@ -1630,7 +1629,44 @@ class Voicemail:
             transcript_status=_text(attributes, "transcriptStatus"),
             content_type=_text(attributes, "contentType"),
             content_url=_text(attributes, "contentUrl"),
-            segments=_segments(attributes),
+            raw=resource,
+        )
+
+
+@dataclass(frozen=True)
+class VoicemailTranscript:
+    """Our transcript of one voicemail, from `pbx.voicemails.transcript()`.
+
+    `text` is the words of the message as plain text, with no speaker
+    labels: a voicemail is one speaker. It is an empty string when nobody
+    spoke in the message. `language` is the language it was transcribed in,
+    as a BCP 47 tag (`en-US`). `created_at` is when we made it, in UTC.
+
+    `id` is the voicemail's own id, `<subscriber id>:<key>` (a voicemail
+    has at most one transcript): treat it as opaque. `voicemail_id` is the
+    same id, read off the resource's relationship.
+
+    It is never the phone system's own transcript.
+    """
+
+    id: str
+    voicemail_id: str | None = None
+    text: str | None = None
+    language: str | None = None
+    created_at: datetime | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def _from_resource(cls, resource: Mapping[str, Any]) -> VoicemailTranscript:
+        """Build from one `voicemail-transcripts` resource object. camelCase keys."""
+        attributes = _mapping(resource, "attributes") or {}
+
+        return cls(
+            id=_text(resource, "id") or "",
+            voicemail_id=_relationship_id(resource, "voicemail"),
+            text=_text(attributes, "text"),
+            language=_text(attributes, "language"),
+            created_at=_parse_datetime(attributes.get("createdAt")),
             raw=resource,
         )
 

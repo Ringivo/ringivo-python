@@ -86,6 +86,7 @@ from .models import (
     Transcript,
     Voicemail,
     VoicemailList,
+    VoicemailTranscript,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for the type only
@@ -730,8 +731,9 @@ class PbxVoicemails:
     `retry_after`; `is_retryable()` is True for it. Send the same call again
     after `retry_after` seconds. The client does not retry by itself.
 
-    Needs `pbx-voicemails:read` to read, and `pbx-voicemails:write` (which
-    includes the read) for `save()` and `delete()`. A credential for one
+    Needs `pbx-voicemails:read` to read (`transcript()` included), and
+    `pbx-voicemails:write` (which includes the read) for `save()` and
+    `delete()`. A credential for one
     customer can hold either. The download itself needs no scope: the link
     is the authorization.
     """
@@ -749,8 +751,7 @@ class PbxVoicemails:
 
         NOT PAGED: the API reads a mailbox whole, up to 200 messages in each
         state. `VoicemailList.truncated` is True when a state held more.
-        The items carry no audio link and no transcript turns; read one
-        with `get()` for those. An empty list is a normal answer.
+        The items carry no audio link; read one with `get()` for it. An empty list is a normal answer.
 
         Args:
             subscriber_id: The mailbox's subscriber, a `subscribers` id.
@@ -775,12 +776,13 @@ class PbxVoicemails:
         return _voicemail_list(response.json())
 
     def get(self, subscriber_id: str, key: str) -> Voicemail:
-        """Read one voicemail, with its audio link and its transcript.
+        """Read one voicemail, with its audio link.
 
         `key` is the `key` of a `list()` item: the file name without
         `.wav`. The answer carries `content_url` (a new five-minute link on
-        every read; `download()` follows it) and `segments`. Every read
-        writes an audit entry that names your credential.
+        every read; `download()` follows it). The words are not on it: when
+        `transcript_status` is `available`, read them with `transcript()`.
+        Every read writes an audit entry that names your credential.
 
         Raises:
             ApiError: 404 with `code == "voicemail_not_found"` when the
@@ -794,6 +796,33 @@ class PbxVoicemails:
         response = self._client.request("GET", _voicemail_path(subscriber_id, key))
         return Voicemail._from_resource(_data_object(response.json()))
 
+    def transcript(self, subscriber_id: str, key: str) -> VoicemailTranscript:
+        """Read our transcript of one voicemail, as plain text.
+
+        `text` is the words of the message, with no speaker labels, and an
+        empty string when nobody spoke. It is never the phone system's own
+        transcript. Every read writes an audit entry that names your
+        credential.
+
+        THERE IS ONE ONLY WHEN `transcript_status` IS `available`. For a
+        message we did not transcribe (`none`) the API answers 404
+        `voicemail_transcript_not_found`. A new message can be transcribed
+        about a minute after it was left; the
+        `pbx.voicemail_transcript.created` webhook says when.
+
+        Raises:
+            ApiError: 404 with `code == "voicemail_transcript_not_found"`
+                when we did not transcribe this voicemail,
+                `voicemail_not_found` when the mailbox holds no voicemail
+                with that key now (the transcript goes with the message), or
+                `not_found` when no subscriber of yours has that id; 503
+                `voicemail_source_unavailable`, with `retry_after`.
+
+        Needs `pbx-voicemails:read`.
+        """
+        response = self._client.request("GET", f"{_voicemail_path(subscriber_id, key)}/transcript")
+        return VoicemailTranscript._from_resource(_data_object(response.json()))
+
     def save(self, subscriber_id: str, key: str) -> Voicemail:
         """Save one voicemail, or restore a deleted one.
 
@@ -803,8 +832,8 @@ class PbxVoicemails:
 
         THE ANSWER IS WHAT THE MAILBOX SHOWS AFTER THE CHANGE. The API moves
         the message, reads the mailbox again, and answers the voicemail in
-        the shape of a `list()` item: `content_url` and `segments` are None
-        (read it with `get()` for those). SAFE TO SEND AGAIN: a message that
+        the shape of a `list()` item: `content_url` is None (read it with
+        `get()` for a link). SAFE TO SEND AGAIN: a message that
         is already saved answers at once and changes nothing.
 
         Raises:

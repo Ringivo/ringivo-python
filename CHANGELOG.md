@@ -7,24 +7,33 @@
   paged, with `truncated` True when a state held more than 200 messages.
   `state` is one word, a comma list or a list of words (`new`, `saved`,
   `deleted`). `get(subscriber_id, key)` reads one `Voicemail` with
-  `content_url` (a signed link for five minutes, left out of `repr()`) and
-  `segments` (the transcript turns). `download(voicemail)` returns the
+  `content_url` (a signed link for five minutes, left out of `repr()`).
+  `download(voicemail)` returns the
   `audio/wav` bytes, fetched with no `Authorization` header; a voicemail with
   no link (a `list()` item) raises `ValueError` before any request. The API
   keeps no copy, so a call can raise `ApiError` 503
   `voicemail_source_unavailable` with `retry_after`: send it again after
   that many seconds. Needs `pbx-voicemails:read`. Applies to both clients.
+- **A voicemail's transcript: `pbx.voicemails.transcript(subscriber_id, key)`.**
+  Reads our own transcript of one voicemail as a `VoicemailTranscript`:
+  `text` (plain text, no speaker labels, an empty string when nobody spoke),
+  `language` (a BCP 47 tag) and `created_at`. There is one only when the
+  voicemail's `transcript_status` is `available` (the values are `available`
+  and `none`); otherwise it raises `ApiError` 404
+  `voicemail_transcript_not_found`. The words are never on the `Voicemail`
+  itself, and the phone system's own transcript is never served. Needs
+  `pbx-voicemails:read`. Applies to both clients.
 - **Save and delete a voicemail.** `pbx.voicemails.save(subscriber_id, key)`
   saves a `new` message or restores a `deleted` one, and returns the
-  `Voicemail` as the mailbox shows it after the move (no link, no turns).
+  `Voicemail` as the mailbox shows it after the move (no link).
   `pbx.voicemails.delete(subscriber_id, key)` moves it to the trash and
   returns None; the phone system removes it one or two nights later. Both are
   safe to send again, and both can raise `ApiError` 503
   `voicemail_source_unavailable` with `retry_after` when the mailbox does not
   show the move: send the same call again. Need `pbx-voicemails:write`.
   Applies to both clients.
-- **New public names `Voicemail`, `VoicemailList`, `PbxVoicemails` and
-  `AsyncPbxVoicemails`.**
+- **New public names `Voicemail`, `VoicemailList`, `VoicemailTranscript`,
+  `PbxVoicemails` and `AsyncPbxVoicemails`.**
 - **A call and its voicemail point at each other.** `CallRecord.voicemail_key`
   is the `key` of the voicemail the call left (None when it left none, or the
   API does not send it). `Voicemail.call_record_id` is the id of the call
@@ -37,7 +46,8 @@
   none; `roles` is added after `raw`, so positional construction is
   unchanged.
 - **Vendored API description.** The spec and the generated types are at the
-  current API description, which carries the voicemail routes. In
+  current API description (revision 9651bc2), which carries the voicemail
+  routes and the voicemail transcript. In
   `ringivo._generated_types`, `SipTrunkRelationships` no longer has
   `emergencyCallerId` (the API made it an attribute of the SIP trunk), and
   some numbered inline types (`Attributes6`, `Attributes12`, …) are

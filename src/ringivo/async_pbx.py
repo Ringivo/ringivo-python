@@ -35,6 +35,7 @@ from .models import (
     Transcript,
     Voicemail,
     VoicemailList,
+    VoicemailTranscript,
 )
 from .pbx import (
     _CALL_RECORD_NOUN,
@@ -484,9 +485,10 @@ class AsyncPbxVoicemails:
         return _voicemail_list(response.json())
 
     async def get(self, subscriber_id: str, key: str) -> Voicemail:
-        """Read one voicemail, with its audio link and its transcript.
+        """Read one voicemail, with its audio link.
 
-        The awaited twin of `PbxVoicemails.get`. A 404 with
+        The awaited twin of `PbxVoicemails.get`. The words are not on it:
+        read them with `transcript()`. A 404 with
         `code == "voicemail_not_found"` means the mailbox holds no voicemail
         with that key now.
 
@@ -495,12 +497,26 @@ class AsyncPbxVoicemails:
         response = await self._client.request("GET", _voicemail_path(subscriber_id, key))
         return Voicemail._from_resource(_data_object(response.json()))
 
+    async def transcript(self, subscriber_id: str, key: str) -> VoicemailTranscript:
+        """Read our transcript of one voicemail, as plain text.
+
+        The awaited twin of `PbxVoicemails.transcript`. A 404 with
+        `code == "voicemail_transcript_not_found"` means we did not
+        transcribe this voicemail (its `transcript_status` is `none`).
+
+        Needs `pbx-voicemails:read`.
+        """
+        response = await self._client.request(
+            "GET", f"{_voicemail_path(subscriber_id, key)}/transcript"
+        )
+        return VoicemailTranscript._from_resource(_data_object(response.json()))
+
     async def save(self, subscriber_id: str, key: str) -> Voicemail:
         """Save one voicemail, or restore a deleted one.
 
         The awaited twin of `PbxVoicemails.save`: the answer is the
-        voicemail as the mailbox shows it after the move, with no link and
-        no turns, and it is safe to send again. A 503
+        voicemail as the mailbox shows it after the move, with no link, and
+        it is safe to send again. A 503
         `voicemail_source_unavailable` carries `retry_after`.
 
         Needs `pbx-voicemails:write`.

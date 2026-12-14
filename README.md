@@ -891,8 +891,8 @@ for voicemail in mailbox:
     print(voicemail.key, voicemail.from_number, voicemail.recorded_at, voicemail.transcript_status)
 
 voicemail = client.pbx.voicemails.get(subscriber.id, mailbox[0].key)
-for segment in voicemail.segments or ():
-    print(segment.speaker, segment.text)
+if voicemail.transcript_status == "available":
+    print(client.pbx.voicemails.transcript(subscriber.id, voicemail.key).text)
 Path(f"{voicemail.key}.wav").write_bytes(client.pbx.voicemails.download(voicemail))
 ```
 
@@ -912,16 +912,25 @@ after that many seconds. `is_retryable()` is True for it.
 messages in each state. `mailbox.truncated` is True when a state held more.
 `state` is one word, a comma list or a list of words: `new`, `saved` and
 `deleted` (in the trash, for one or two nights). None is all three. A list
-item has no link and no transcript turns: read one with `get()`.
+item has no link: read one with `get()`.
 
 `get()` answers `content_url`, a signed link to the `audio/wav` file for five
-minutes, and `segments`, the transcript turns (an empty tuple unless
-`transcript_status` is `available`). Every read makes a new link and an
-audit entry. `download()` follows the link with **no `Authorization`
+minutes. Every read makes a new link and an audit entry. `download()` follows the link with **no `Authorization`
 header**, as `faxes.media()` does, so your token never travels with it.
 `content_url` is left out of `repr()`. A 404 with
 `code == "voicemail_not_found"` means the mailbox holds no voicemail with
 that key now.
+
+**The transcript.** `transcript()` reads our own transcript of the message
+as a `VoicemailTranscript`: `text` is plain text with no speaker labels (a
+voicemail is one speaker), and an empty string when nobody spoke;
+`language` is a BCP 47 tag (`en-US`); `created_at` is when we made it. There
+is one only when the voicemail's `transcript_status` is `available`; for
+`none` the call raises `ApiError` 404 with
+`code == "voicemail_transcript_not_found"`. A new message can be
+transcribed about a minute after it was left, and the
+`pbx.voicemail_transcript.created` webhook says when. The phone system's own
+transcript is never served.
 
 #### Saving and deleting a voicemail
 
@@ -1608,9 +1617,10 @@ when it is `None`, use your own backoff.
 | `client.pbx.call_records.transcripts(call_record_id)` | `pbx-call-records:read` + `pbx-transcripts:read` | One `Transcript` per capture — `transcript_status` `none` or `requested` and no `segments` for one with no words yet. Also NOT paginated. |
 | `client.pbx.call_records.transcript(call_record_id, recording_id)` | `pbx-call-records:read` + `pbx-transcripts:read` | One `Transcript`, with its `segments` and `channels`. A 404 `code` says whether it was not requested, is pending, or failed. |
 | `client.pbx.call_records.request_transcript(call_record_id, recording_id)` | `pbx-call-records:read` + `pbx-transcripts:write` | Ask for one capture's transcript. Returns the `requested` (202) or `available` (200) `Transcript`. Safe to repeat. |
-| `client.pbx.voicemails.list(subscriber_id, *, state=None)` | `pbx-voicemails:read` | One mailbox as a `VoicemailList`, newest first: iterable, NOT paged, with `truncated`. `state` is one word, a comma list or a list of words (`new`, `saved`, `deleted`). Items have no link and no turns. |
-| `client.pbx.voicemails.get(subscriber_id, key)` | `pbx-voicemails:read` | One `Voicemail`, with `content_url` (five minutes) and `segments`. 404 `voicemail_not_found` when the mailbox no longer holds it. |
-| `client.pbx.voicemails.save(subscriber_id, key)` | `pbx-voicemails:write` | Save a `new` voicemail, or restore a `deleted` one. Returns the `Voicemail` as the mailbox shows it after the move (no link, no turns). Safe to send again. |
+| `client.pbx.voicemails.list(subscriber_id, *, state=None)` | `pbx-voicemails:read` | One mailbox as a `VoicemailList`, newest first: iterable, NOT paged, with `truncated`. `state` is one word, a comma list or a list of words (`new`, `saved`, `deleted`). Items have no link. |
+| `client.pbx.voicemails.get(subscriber_id, key)` | `pbx-voicemails:read` | One `Voicemail`, with `content_url` (five minutes). 404 `voicemail_not_found` when the mailbox no longer holds it. |
+| `client.pbx.voicemails.transcript(subscriber_id, key)` | `pbx-voicemails:read` | Our `VoicemailTranscript` of one voicemail: plain `text` (empty when nobody spoke), `language`, `created_at`. 404 `voicemail_transcript_not_found` when `transcript_status` is `none`. |
+| `client.pbx.voicemails.save(subscriber_id, key)` | `pbx-voicemails:write` | Save a `new` voicemail, or restore a `deleted` one. Returns the `Voicemail` as the mailbox shows it after the move (no link). Safe to send again. |
 | `client.pbx.voicemails.delete(subscriber_id, key)` | `pbx-voicemails:write` | Move the voicemail to the trash (`deleted`); `save()` restores it until the phone system removes it one or two nights later. Returns None (204). Safe to send again. |
 | `client.pbx.voicemails.download(voicemail)` | — (the link is the authorization) | The `audio/wav` bytes behind a `get()` answer's `content_url`, fetched with no `Authorization` header. A voicemail with no link raises `ValueError` before any request. |
 | `client.messages.record(*, from_, to, sender_label, provider_message_id, provider_part_ids, sent_at, body=None, media_urls=(), mark_conversation_read=False)` | `messages:record` | Record a text your own system already sent. Returns an `OutboundMessage`; `replayed` is True on a 200 repeat. |

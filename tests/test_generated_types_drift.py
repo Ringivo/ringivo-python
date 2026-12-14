@@ -1270,17 +1270,47 @@ _READS: tuple[_Read, ...] = (
     ),
     _Read(
         models.Voicemail,
-        "segments",
-        generated.VoicemailAttributes,
-        "segments",
-        "Voicemail._from_resource",
-    ),
-    _Read(
-        models.Voicemail,
         "subscriber_id",
         generated.VoicemailRelationships,
         "subscriber",
         "Voicemail._from_resource",
+    ),
+    # -- VoicemailTranscript._from_resource reads a VoicemailTranscriptResource
+    # (id) + its VoicemailTranscriptAttributes, plus the voicemail linkage.
+    _Read(
+        models.VoicemailTranscript,
+        "id",
+        generated.VoicemailTranscriptResource,
+        "id",
+        "VoicemailTranscript._from_resource",
+    ),
+    _Read(
+        models.VoicemailTranscript,
+        "text",
+        generated.VoicemailTranscriptAttributes,
+        "text",
+        "VoicemailTranscript._from_resource",
+    ),
+    _Read(
+        models.VoicemailTranscript,
+        "language",
+        generated.VoicemailTranscriptAttributes,
+        "language",
+        "VoicemailTranscript._from_resource",
+    ),
+    _Read(
+        models.VoicemailTranscript,
+        "created_at",
+        generated.VoicemailTranscriptAttributes,
+        "createdAt",
+        "VoicemailTranscript._from_resource",
+    ),
+    _Read(
+        models.VoicemailTranscript,
+        "voicemail_id",
+        generated.VoicemailTranscriptRelationships,
+        "voicemail",
+        "VoicemailTranscript._from_resource",
     ),
     # -- Recording._from_resource reads a RecordingResource (id) + its ------
     # RecordingAttributes. The keys are camelCase (`byteSize`, `contentUrl`,
@@ -2373,6 +2403,9 @@ _EXCLUDED: dict[tuple[type, str], str] = {
     (models.CallRecord, "raw"): "holds the whole source mapping this object was built from",
     (models.Recording, "raw"): "holds the whole source mapping this object was built from",
     (models.Voicemail, "raw"): "holds the whole source mapping this object was built from",
+    (models.VoicemailTranscript, "raw"): (
+        "holds the whole source mapping this object was built from"
+    ),
     (models.Transcript, "raw"): "holds the whole source mapping this object was built from",
     (models.TranscriptSegment, "raw"): "holds the whole source mapping this object was built from",
     (models.TranscriptChannel, "raw"): "holds the whole source mapping this object was built from",
@@ -2481,6 +2514,7 @@ _MODELS: tuple[type, ...] = (
     models.CallRecord,
     models.Recording,
     models.Voicemail,
+    models.VoicemailTranscript,
     models.Transcript,
     models.TranscriptSegment,
     models.TranscriptChannel,
@@ -2527,7 +2561,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
     them, in both directions, or this whole test proves nothing about that
     model.
     """
-    assert len(_MODELS) == 35, (
+    assert len(_MODELS) == 36, (
         f"only {[m.__name__ for m in _MODELS]} was searched — the sweep is broken"
     )
 
@@ -2549,7 +2583,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
 
 
 def test_every_field_a_model_reads_exists_in_the_generated_types() -> None:
-    assert len(_READS) == 339, f"{len(_READS)} reads were checked, not 339 — the sweep is broken"
+    assert len(_READS) == 343, f"{len(_READS)} reads were checked, not 343 — the sweep is broken"
 
     failures: list[str] = []
     for read in _READS:

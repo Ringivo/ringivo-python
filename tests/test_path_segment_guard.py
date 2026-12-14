@@ -71,6 +71,7 @@ _CASES: list[tuple[str, str, dict[str, Any]]] = [
     ("pbx.voicemails.get", "subscriber_id", {"key": "vm-1"}),
     ("pbx.voicemails.list", "subscriber_id", {}),
     ("pbx.voicemails.save", "subscriber_id", {"key": "vm-1"}),
+    ("pbx.voicemails.transcript", "subscriber_id", {"key": "vm-1"}),
     ("webhook_deliveries.get", "webhook_delivery_id", {}),
     ("webhook_endpoints.delete", "webhook_endpoint_id", {}),
     ("webhook_endpoints.get", "webhook_endpoint_id", {}),
@@ -122,7 +123,7 @@ def _path_id_methods(
 def test_the_table_names_every_path_id_on_both_clients(make: Callable[[], Any]) -> None:
     found = _path_id_methods(make())
 
-    assert len(found) == 40, f"{len(found)} path ids found — the sweep is broken: {sorted(found)}"
+    assert len(found) == 41, f"{len(found)} path ids found — the sweep is broken: {sorted(found)}"
     assert found == {(method, parameter) for method, parameter, _ in _CASES}
 
 
