@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased — Added
+## 0.27.0 (2026-12-16) — Added
 
 - **Voicemail: `client.pbx.voicemails`.** `list(subscriber_id, *, state=None)`
   reads one subscriber's mailbox, newest first, as a `VoicemailList`: not
