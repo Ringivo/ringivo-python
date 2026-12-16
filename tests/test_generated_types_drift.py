@@ -2718,16 +2718,19 @@ def test_every_member_of_a_webhook_test_result_is_read() -> None:
     [
         (models.AppPage, generated.AppPageAttributes, 5),
         (models.AppPageValue, generated.AppPageValue, 3),
+        (models.Voicemail, generated.VoicemailAttributes, 13),
+        (models.VoicemailTranscript, generated.VoicemailTranscriptAttributes, 3),
     ],
 )
 def test_every_member_of_an_app_page_is_read(model: type, typed_dict: type, size: int) -> None:
     """Both directions for an app page, as for a test result above: every
     member the spec gives the page's attributes and its page value is read
-    into a field, and nothing else is.
+    into a field, and nothing else is. The voicemail and its transcript are
+    held the same way, so a member the spec adds to either fails here.
     """
     read = {r.key for r in _READS if r.model is model and r.typed_dict is typed_dict}
 
-    assert len(_generated_keys(typed_dict)) == size, "the app page's shape changed"
+    assert len(_generated_keys(typed_dict)) == size, f"the shape of {typed_dict.__name__} changed"
     assert read == _generated_keys(typed_dict)
 
 

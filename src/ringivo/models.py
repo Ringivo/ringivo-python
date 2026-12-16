@@ -1887,7 +1887,8 @@ class Customer:
     -- WHERE THE DATA IS KEPT, AND WHICH REGION SERVES IT --------------------
     `data_residency_country` is the country this customer's data is kept in.
     It is set when the customer is created and never changes.
-    `region_preference` is `partner_default`, `use1` or `usw1`, and
+    `region_preference` is `partner_default`, `use1`, `usw1`, `cae1` or
+    `cae2` (the last two only with `data_residency_country` `CA`), and
     `effective_region` is what that preference resolves to now. For
     `partner_default` that is your account's current default region, so it
     moves when your default moves.

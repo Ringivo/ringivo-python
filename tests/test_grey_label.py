@@ -334,6 +334,7 @@ def test_the_spec_neutralizer_takes_every_spelling_out_and_keeps_the_sense() -> 
         f"a pattern starting `X-{name.upper()}` is refused\n"
     )
 
+    assert BRAND.search(text), "the pattern must match the name before the rewrite"
     once = _neutralizer().neutralize(text)
 
     assert not BRAND.search(once), once

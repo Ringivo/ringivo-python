@@ -454,8 +454,8 @@ class AsyncPbxVoicemails:
     """The `client.pbx.voicemails` namespace on `AsyncRingivo`.
 
     The awaited twin of `PbxVoicemails`: one subscriber's mailbox, read from
-    the phone system on every call, and its two moves, `save()` and
-    `delete()`. A 503 `voicemail_source_unavailable` carries `retry_after`.
+    the phone system on every call, its transcript (`transcript()`), and
+    its two moves, `save()` and `delete()`. A 503 `voicemail_source_unavailable` carries `retry_after`.
     Needs `pbx-voicemails:read`, or `pbx-voicemails:write` for the moves.
     """
 

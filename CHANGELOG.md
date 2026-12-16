@@ -20,9 +20,11 @@
   `language` (a BCP 47 tag) and `created_at`. There is one only when the
   voicemail's `transcript_status` is `available` (the values are `available`
   and `none`); otherwise it raises `ApiError` 404
-  `voicemail_transcript_not_found`. The words are never on the `Voicemail`
-  itself, and the phone system's own transcript is never served. Needs
-  `pbx-voicemails:read`. Applies to both clients.
+  `voicemail_transcript_not_found`. A transcript is made about a minute after
+  the message was left, and the `pbx.voicemail_transcript.created` webhook
+  (with `subscriberId` and `key`) says when. The words are never on the
+  `Voicemail` itself, and the phone system's own transcript is never served.
+  Needs `pbx-voicemails:read`. Applies to both clients.
 - **Save and delete a voicemail.** `pbx.voicemails.save(subscriber_id, key)`
   saves a `new` message or restores a `deleted` one, and returns the
   `Voicemail` as the mailbox shows it after the move (no link).

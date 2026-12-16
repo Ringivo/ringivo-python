@@ -1,6 +1,6 @@
 """A subscriber's voicemail, asserted on the WIRE.
 
-Three calls, and what is worth asserting differs between them:
+Four calls, and what is worth asserting differs between them:
 
 - `list()` builds one query, `filter[state]`, from a word, a comma list or a
   list of words, and leaves it off for "all three". That is not observable
@@ -176,7 +176,7 @@ def test_list_sends_the_state_filter_as_one_comma_list_or_leaves_it_off(
     assert request.headers["authorization"] == "Bearer tok"
 
 
-def test_list_reads_every_item_newest_first_with_no_link_and_no_turns(
+def test_list_reads_every_item_newest_first_with_no_link(
     client: Ringivo, respx_mock: respx.MockRouter
 ) -> None:
     older = _list_item(
@@ -572,7 +572,7 @@ def test_a_refused_download_is_an_api_error(
 def test_save_posts_no_body_and_reads_the_saved_voicemail(
     client: Ringivo, respx_mock: respx.MockRouter
 ) -> None:
-    # The `saveVoicemail` example: a list item, saved, with no link and no turns.
+    # The `saveVoicemail` example: a list item, saved, with no link.
     route = respx_mock.post(f"{VOICEMAIL_URL}/save").mock(
         return_value=httpx.Response(200, json={"data": _list_item(state="saved")})
     )

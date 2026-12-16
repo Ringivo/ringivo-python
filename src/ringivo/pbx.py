@@ -722,11 +722,12 @@ class PbxVoicemails:
     """The `client.pbx.voicemails` namespace: one subscriber's mailbox.
 
     A voicemail lives under its subscriber, so every call names the
-    subscriber first: `list(subscriber_id)`, `get(subscriber_id, key)`.
-    The subscriber's id is from `client.pbx.subscribers`.
+    subscriber first: `list(subscriber_id)`, `get(subscriber_id, key)`,
+    `transcript(subscriber_id, key)`. The subscriber's id is from
+    `client.pbx.subscribers`.
 
-    WE KEEP NO COPY. Every read asks the phone system, so a list is what the
-    mailbox holds now. When the phone system does not answer, the API
+    WE KEEP NO COPY of a message. Every read asks the phone system, so a list
+    is what the mailbox holds now (a transcript is our own stored text). When the phone system does not answer, the API
     answers 503 with `code == "voicemail_source_unavailable"` and
     `retry_after`; `is_retryable()` is True for it. Send the same call again
     after `retry_after` seconds. The client does not retry by itself.
@@ -801,8 +802,8 @@ class PbxVoicemails:
 
         `text` is the words of the message, with no speaker labels, and an
         empty string when nobody spoke. It is never the phone system's own
-        transcript. Every read writes an audit entry that names your
-        credential.
+        transcript. A read that returns words writes an audit entry that
+        names your credential.
 
         THERE IS ONE ONLY WHEN `transcript_status` IS `available`. For a
         message we did not transcribe (`none`) the API answers 404
@@ -815,7 +816,8 @@ class PbxVoicemails:
                 when we did not transcribe this voicemail,
                 `voicemail_not_found` when the mailbox holds no voicemail
                 with that key now (the transcript goes with the message), or
-                `not_found` when no subscriber of yours has that id; 503
+                `not_found` when no subscriber of yours has that id or the
+                transcript cannot be read now (ask again later); 503
                 `voicemail_source_unavailable`, with `retry_after`.
 
         Needs `pbx-voicemails:read`.
