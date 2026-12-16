@@ -1,0 +1,210 @@
+{
+  "_recorded": "Answers of the voicemail routes for one test voicemail, recorded 2026-12-16 from a live deployment, then made synthetic: host, domain, mailbox, caller name, subscriber id, voicemail keys, call record ids, record times and the link's signature and expiry are replaced by made-up values of the same shape; the members, their types, nulls, statuses and content types are as recorded (the 404's content type was not recorded). Keys: get-deleted (GET one voicemail in the trash), transcript (GET its transcript: none yet), restore (POST .../save from the trash), delete (DELETE), list-deleted (GET with filter[state]=deleted, the query the recording client sent).",
+  "get-deleted": {
+    "status": 200,
+    "content_type": "application/vnd.api+json",
+    "body": {
+      "data": {
+        "type": "voicemails",
+        "id": "6f98cc5d-5248-5100-9967-8606e2993077:vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+        "attributes": {
+          "state": "deleted",
+          "mailbox": "101",
+          "domain": "acme.example",
+          "fromNumber": null,
+          "fromName": "Pat Example",
+          "recordedAt": "2026-12-09T15:20:30Z",
+          "durationSeconds": 13,
+          "forwardedFrom": null,
+          "key": "vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+          "callRecordId": "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d92",
+          "transcriptStatus": "none",
+          "contentType": "audio/wav",
+          "contentUrl": "https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e/content?domain=acme.example&expires=1797411600&user=101&signature=c2lnbmVk"
+        },
+        "relationships": {
+          "subscriber": {
+            "data": {
+              "type": "subscribers",
+              "id": "6f98cc5d-5248-5100-9967-8606e2993077"
+            }
+          }
+        },
+        "links": {
+          "self": "https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e"
+        }
+      }
+    }
+  },
+  "transcript": {
+    "status": 404,
+    "body": {
+      "errors": [
+        {
+          "status": "404",
+          "code": "voicemail_transcript_not_found",
+          "title": "Voicemail transcript not found",
+          "detail": "We hold no transcript of this voicemail: it was left with transcription off, before we transcribed voicemail, or a moment ago."
+        }
+      ]
+    }
+  },
+  "restore": {
+    "status": 200,
+    "content_type": "application/vnd.api+json",
+    "body": {
+      "data": {
+        "type": "voicemails",
+        "id": "6f98cc5d-5248-5100-9967-8606e2993077:vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+        "attributes": {
+          "state": "saved",
+          "mailbox": "101",
+          "domain": "acme.example",
+          "fromNumber": null,
+          "fromName": "Pat Example",
+          "recordedAt": "2026-12-09T15:20:30Z",
+          "durationSeconds": 13,
+          "forwardedFrom": null,
+          "key": "vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+          "callRecordId": "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d92",
+          "transcriptStatus": "none"
+        },
+        "relationships": {
+          "subscriber": {
+            "data": {
+              "type": "subscribers",
+              "id": "6f98cc5d-5248-5100-9967-8606e2993077"
+            }
+          }
+        },
+        "links": {
+          "self": "https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e"
+        }
+      }
+    }
+  },
+  "delete": {
+    "status": 204,
+    "body": null
+  },
+  "list-deleted": {
+    "status": 200,
+    "content_type": "application/vnd.api+json",
+    "body": {
+      "data": [
+        {
+          "type": "voicemails",
+          "id": "6f98cc5d-5248-5100-9967-8606e2993077:vm-20261209153512004410-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+          "attributes": {
+            "state": "deleted",
+            "mailbox": "101",
+            "domain": "acme.example",
+            "fromNumber": null,
+            "fromName": "Pat Example",
+            "recordedAt": "2026-12-09T15:35:30Z",
+            "durationSeconds": 13,
+            "forwardedFrom": null,
+            "key": "vm-20261209153512004410-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+            "callRecordId": "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d93",
+            "transcriptStatus": "none"
+          },
+          "relationships": {
+            "subscriber": {
+              "data": {
+                "type": "subscribers",
+                "id": "6f98cc5d-5248-5100-9967-8606e2993077"
+              }
+            }
+          },
+          "links": {
+            "self": "https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209153512004410-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e"
+          }
+        },
+        {
+          "type": "voicemails",
+          "id": "6f98cc5d-5248-5100-9967-8606e2993077:vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+          "attributes": {
+            "state": "deleted",
+            "mailbox": "101",
+            "domain": "acme.example",
+            "fromNumber": null,
+            "fromName": "Pat Example",
+            "recordedAt": "2026-12-09T15:20:30Z",
+            "durationSeconds": 13,
+            "forwardedFrom": null,
+            "key": "vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+            "callRecordId": "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d92",
+            "transcriptStatus": "none"
+          },
+          "relationships": {
+            "subscriber": {
+              "data": {
+                "type": "subscribers",
+                "id": "6f98cc5d-5248-5100-9967-8606e2993077"
+              }
+            }
+          },
+          "links": {
+            "self": "https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209152012004402-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e"
+          }
+        },
+        {
+          "type": "voicemails",
+          "id": "6f98cc5d-5248-5100-9967-8606e2993077:vm-20261209150812004398-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+          "attributes": {
+            "state": "deleted",
+            "mailbox": "101",
+            "domain": "acme.example",
+            "fromNumber": null,
+            "fromName": "Pat Example",
+            "recordedAt": "2026-12-09T15:08:30Z",
+            "durationSeconds": 10,
+            "forwardedFrom": null,
+            "key": "vm-20261209150812004398-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e",
+            "callRecordId": "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d91",
+            "transcriptStatus": "none"
+          },
+          "relationships": {
+            "subscriber": {
+              "data": {
+                "type": "subscribers",
+                "id": "6f98cc5d-5248-5100-9967-8606e2993077"
+              }
+            }
+          },
+          "links": {
+            "self": "https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209150812004398-5d1c2b9e8f7a6b5c4d3e2f1a0b9c8d7e"
+          }
+        },
+        {
+          "type": "voicemails",
+          "id": "6f98cc5d-5248-5100-9967-8606e2993077:vm-20261202101500001207-9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+          "attributes": {
+            "state": "deleted",
+            "mailbox": "101",
+            "domain": "acme.example",
+            "fromNumber": null,
+            "fromName": "Lab Example",
+            "recordedAt": "2026-12-02T10:15:24Z",
+            "durationSeconds": 12,
+            "forwardedFrom": null,
+            "key": "vm-20261202101500001207-9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+            "callRecordId": "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d90",
+            "transcriptStatus": "none"
+          },
+          "relationships": {
+            "subscriber": {
+              "data": {
+                "type": "subscribers",
+                "id": "6f98cc5d-5248-5100-9967-8606e2993077"
+              }
+            }
+          },
+          "links": {
+            "self": "https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261202101500001207-9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          }
+        }
+      ]
+    }
+  }
+}
