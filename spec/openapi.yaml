@@ -229,6 +229,10 @@ tags:
       `notes` on a number), `numbers:route` moves the calls. A number goes into service in that order — give it to a customer, then point it at
       one of that customer's own destinations — and comes out of service in the reverse one.
 
+      **The caller name settings have a scope of their own, `numbers:update`.** It sets and removes the
+      outbound caller name of a number, and nothing else: it does not move a number between customers
+      and it does not write notes.
+
       **Buying is two calls.** `GET /v1/available-numbers` offers numbers, each with an
       `offerToken`; `POST /v1/number-orders` spends the tokens. The rest of the inventory — the
       list, one number and releasing — is documented as it is written up.
@@ -8196,6 +8200,126 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
 
+  /v1/phone-numbers/{phoneNumber}/outbound-caller-name:
+    parameters:
+      - $ref: '#/components/parameters/PhoneNumberId'
+    post:
+      tags: [Phone numbers]
+      operationId: setPhoneNumberOutboundCallerName
+      summary: Set the outbound caller name of a number
+      description: |
+        Sets the name that people see when this number calls them (CNAM). Read the number afterwards
+        to see the name as we saved it, in `outboundCallerName`.
+
+        The rules for a name: 1 to 15 characters; letters, digits, spaces and the marks `. , & - '`;
+        at least one letter. Spaces at either end are removed, and two or more spaces together become
+        one. A curly apostrophe (`’`) becomes a straight one. We save capital letters, because phones
+        show capital letters: `Harbor Dental` is saved as `HARBOR DENTAL`.
+
+        **The body is flat JSON with one member, `name`, and a JSON:API document is refused with a
+        400**, as on the calls that assign and route a number.
+
+        Sending the name that the number has is not an error: the answer is 204 and nothing changes.
+
+        A number on your own carrier and a number that has text messaging only cannot have a name
+        (409, `outbound_caller_name_not_available`). A toll-free number can have one.
+
+        The name stays on the number when you take the number back from its customer or assign it
+        to another customer. Remove it with DELETE.
+
+        **A credential scoped to one customer cannot set the name (403).** Only the reseller sets
+        it. A number that is not yours answers 404.
+      security:
+        - bearerAuth: [numbers:update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneNumberOutboundCallerNameRequest'
+            example:
+              name: Harbor Dental
+      responses:
+        '204':
+          description: The number has that outbound caller name.
+        '400':
+          description: |
+            The body was a JSON:API document, or it carries a member that this endpoint does not
+            take. Each such member is its own error with `code: unknown_member` and
+            `source.parameter` naming it.
+          content:
+            application/vnd.api+json:
+              schema:
+                $ref: '#/components/schemas/ErrorDocument'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: |
+            The credential is scoped to one customer, or it does not hold the permission
+            `numbers.outbound-caller-name` (through the scope `numbers:update`, or through the role
+            of the person behind a personal access token).
+          content:
+            application/vnd.api+json:
+              schema:
+                $ref: '#/components/schemas/ErrorDocument'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: |
+            The number's own state refuses a name (`code: outbound_caller_name_not_available`): it is
+            on your own carrier, or it has text messaging only. `detail` says which.
+          content:
+            application/vnd.api+json:
+              schema:
+                $ref: '#/components/schemas/ErrorDocument'
+              example:
+                errors:
+                  - status: '409'
+                    code: outbound_caller_name_not_available
+                    title: Conflict
+                    detail: This number is on your own carrier. Set its caller name with that carrier.
+        '422':
+          description: |
+            `name` is missing or empty (send DELETE to remove a name), longer than 15 characters, has
+            a character that is not allowed, or has no letter. `source.pointer` is `/name`.
+          content:
+            application/vnd.api+json:
+              schema:
+                $ref: '#/components/schemas/ErrorDocument'
+              example:
+                errors:
+                  - status: '422'
+                    title: Unprocessable Entity
+                    detail: "Use only letters, numbers, spaces and these marks: . , & - '"
+                    source:
+                      pointer: /name
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    delete:
+      tags: [Phone numbers]
+      operationId: removePhoneNumberOutboundCallerName
+      summary: Remove the outbound caller name of a number
+      description: |
+        Removes the saved name. No body. The answer is 204, also when the number had no name. This
+        call never answers 409, so a name that was saved before the number moved to your own
+        carrier can still be removed.
+
+        **A credential scoped to one customer cannot remove the name (403).** A number that is not
+        yours answers 404.
+      security:
+        - bearerAuth: [numbers:update]
+      responses:
+        '204':
+          description: The number has no outbound caller name.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /v1/phone-numbers/{phoneNumber}/routing:
     parameters:
       - $ref: '#/components/parameters/PhoneNumberId'
@@ -15255,7 +15379,8 @@ components:
               type: object
               description: |
                 Only `notes` may CHANGE. Any other attribute may be echoed back with its current
-                value, and is a 422 with a different one.
+                value, and is a 422 with a different one. `outboundCallerName` too: set it with
+                `POST /v1/phone-numbers/{id}/outbound-caller-name`.
               properties:
                 notes: { type: [string, 'null'], maxLength: 255 }
               additionalProperties: true
@@ -15700,6 +15825,8 @@ components:
               $ref: '#/components/schemas/PhoneNumberMessaging'
             voice:
               $ref: '#/components/schemas/PhoneNumberVoice'
+            outboundCallerName:
+              $ref: '#/components/schemas/PhoneNumberOutboundCallerName'
         relationships:
           type: object
           properties:
@@ -15798,6 +15925,39 @@ components:
           $ref: '#/components/schemas/CollectionLinks'
         meta:
           $ref: '#/components/schemas/DocumentMeta'
+    PhoneNumberOutboundCallerName:
+      type: object
+      readOnly: true
+      description: |
+        The name that people see when this number calls them (CNAM), as we saved it. `name` is
+        `null` when the number has no saved name. Each number has the attribute, and a credential
+        scoped to one customer reads it too, on that customer's numbers. Set it with
+        `POST /v1/phone-numbers/{id}/outbound-caller-name`, and remove it with DELETE on the same path.
+      required: [name]
+      properties:
+        name:
+          type: [string, 'null']
+          maxLength: 15
+          pattern: "^[A-Z0-9 .,&'-]{1,15}$"
+          example: HARBOR DENTAL
+
+    PhoneNumberOutboundCallerNameRequest:
+      type: object
+      description: |
+        The body of the call: FLAT JSON, like the bodies of the calls that assign and route a
+        number. A `data` member is refused with a **400**.
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: |
+            1 to 15 characters after the spaces at either end are removed: letters (capital or
+            small), digits, spaces and the marks `. , & - '`, with at least one letter. Small
+            letters are saved as capital letters. The server checks these rules and answers 422;
+            the schema leaves the length to it, because it counts after it removes spaces.
+          example: Harbor Dental
+
     PhoneNumberAssignRequest:
       type: object
       description: |

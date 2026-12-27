@@ -619,6 +619,14 @@ class PhoneNumberVoice(TypedDict):
     enabled: bool
 
 
+class PhoneNumberOutboundCallerName(TypedDict):
+    name: str | None
+
+
+class PhoneNumberOutboundCallerNameRequest(TypedDict, closed=True):
+    name: str
+
+
 class PhoneNumberAssignRequest(TypedDict):
     customerId: str
 
@@ -3023,6 +3031,7 @@ class Attributes3(TypedDict):
     notes: NotRequired[str | None]
     messaging: NotRequired[PhoneNumberMessaging]
     voice: NotRequired[PhoneNumberVoice]
+    outboundCallerName: NotRequired[PhoneNumberOutboundCallerName]
 
 
 class PhoneNumberResource(TypedDict):
