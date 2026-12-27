@@ -2560,6 +2560,10 @@ paths:
         system signs in to. It is fixed at creation: an update that sends another label is refused
         with a **422**.
 
+        A new `register` trunk uses UDP on port 5060, and we refuse a registration or a call over
+        another transport, an emergency call included. If the phone system must use TCP or TLS, ask
+        us to set the transport of the trunk.
+
         **A `static` trunk is refused here with a 409**, because it must name an enabled destination
         and destinations are their own resource.
       security:
@@ -2662,6 +2666,9 @@ paths:
         A sparse PATCH of one attribute leaves every other field alone. Omitting `password` leaves the
         stored credential as it is — it is never cleared by omission, because a trunk with no password
         can neither register nor be challenged.
+
+        A change of `mode` to `static` also changes the transport that we accept from the phone system to the one
+        of the trunk's destinations. A call over another transport is then refused, also a call to 911.
 
         A trunk cannot be moved to another customer, and its addresses and destinations are not
         edited here: naming `sipTrunkIps` or `sipTrunkTargets` is a 422 that says where they live.
@@ -3161,6 +3168,9 @@ paths:
       description: |
         `host` is an IPv4 literal or a hostname. **A blank `port` is a meaning, not an omission**: it
         resolves the host through DNS SRV, and naming a port disables that lookup.
+
+        All destinations of a trunk use one `transport`, and on a `static` trunk it is also the only
+        transport that we accept from the phone system. A different one is refused with a 422.
       security:
         - bearerAuth: [sip-trunks:write]
       requestBody:
@@ -3243,6 +3253,11 @@ paths:
       description: |
         `enabled: false` keeps the row and takes it out of the failover set, which is how a
         maintenance window is expressed. A destination cannot be moved to another trunk.
+
+        A `transport` that differs from the trunk's other destinations is refused with a 422. On a
+        `static` trunk, a change of the only destination's `transport` also changes the one that we
+        accept from the phone system. While the transport of a trunk is not set yet, a different `transport` is
+        refused with a 422: contact support.
       security:
         - bearerAuth: [sip-trunks:write]
       requestBody:
@@ -19838,7 +19853,10 @@ components:
       enum: [anchored, direct, srtp]
     SipTrunkTransport:
       type: string
-      description: The transport a destination is reached over.
+      description: |
+        The transport a destination is reached over. All destinations of a trunk use the same one, and
+        on a `static` trunk it is also the only one that we accept from the phone system: `udp` and
+        `tcp` on port 5060, `tls` on port 5061.
       enum: [udp, tcp, tls]
     SipTrunkRegistration:
       type: [object, 'null']
