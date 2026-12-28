@@ -4879,7 +4879,8 @@ paths:
           **422** `validation_failed` on `name`.
         - `emergencyNumber` is one of the customer's numbers with an E911 address, or `null` for the
           caller ID of each call. Another number is a **422** `validation_failed` on `emergencyNumber`.
-        - A Teams connection that is not `ready` is a **409** `teams_trunk_refused`.
+        - A Teams connection that is not `ready` is a **409** `teams_trunk_refused`. So is a request while
+          the list of addresses that a Teams trunk takes calls from cannot be used: contact support.
         - A Teams connection that is not yours answers **404**.
         - **Limit:** 30 requests a minute for each credential or person of your account. The next one
           answers **429** with `Retry-After`.
@@ -4932,7 +4933,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'The Teams connection is not ready (`code: teams_trunk_refused`).'
+          description: 'The Teams connection is not ready, or a Teams trunk cannot be added now (`code: teams_trunk_refused`).'
           content:
             application/vnd.api+json:
               schema:
