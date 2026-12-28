@@ -10258,6 +10258,21 @@ paths:
             application/vnd.api+json:
               schema:
                 $ref: '#/components/schemas/ErrorDocument'
+        '500':
+          description: |
+            A fault on our side, and our support has been alerted. Usually no email went out, but we
+            cannot be sure of it. The error has the code `email_not_confirmed`. **Do not repeat the
+            request automatically**: if the first email did go out, your customer gets it twice.
+          content:
+            application/vnd.api+json:
+              schema:
+                $ref: '#/components/schemas/ErrorDocument'
+              example:
+                errors:
+                  - status: '500'
+                    code: email_not_confirmed
+                    title: Email not confirmed
+                    detail: We could not confirm that the email was sent. It may have gone out already. If you send it again, the person can get it twice.
 
   /v1/customers:
     get:
@@ -15019,6 +15034,7 @@ components:
         - not_found
         - forbidden
         - internal_error
+        - email_not_confirmed
         - sip_trunk_refused
         - transcript_pending
         - transcript_failed
@@ -16274,7 +16290,8 @@ components:
         durationMs: { type: [integer, 'null'] }
         error:
           type: [string, 'null']
-          description: Why we could not reach you, when that is the reason.
+          description: |
+            Why we could not reach you, or that we did not send the event yet, when that is the reason.
         nextAttemptAt: { type: [string, 'null'], format: date-time }
         deliveredAt:
           type: [string, 'null']
@@ -18366,7 +18383,8 @@ components:
           type: [string, 'null']
           description: |
             While provisioning, the step we reached; after a failure, the reason — the vendor's own
-            sentence where there is one, because it is what names the fix.
+            sentence where there is one, because it is what names the fix. When the registration
+            stopped on our side, a sentence that says so: our support can see why.
         stateChangedAt: { type: [string, 'null'], format: date-time }
         registeredAt:
           type: [string, 'null']

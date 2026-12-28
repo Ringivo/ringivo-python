@@ -119,6 +119,7 @@ ErrorCode: TypeAlias = Literal[
     'not_found',
     'forbidden',
     'internal_error',
+    'email_not_confirmed',
     'sip_trunk_refused',
     'transcript_pending',
     'transcript_failed',
