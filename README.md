@@ -932,6 +932,37 @@ transcribed about a minute after it was left, and the
 `pbx.voicemail_transcript.created` webhook says when. The phone system's own
 transcript is never served.
 
+#### After a voicemail webhook: ask the server that has the change first
+
+The `data` of each voicemail webhook (`pbx.voicemail.created`, `.saved`,
+`.deleted`, `.purged` and `pbx.voicemail_transcript.created`) can carry
+`pbxHost`, the phone system server that has the change first. Send it back, as
+it is, as `pbx_host`:
+
+```python
+event = json.loads(request.body)  # after webhooks.verify()
+if event["type"] == "pbx.voicemail.created":
+    data = event["data"]
+    voicemail = client.pbx.voicemails.get(
+        data["subscriberId"], data["key"], pbx_host=data.get("pbxHost")
+    )
+```
+
+`pbxHost` is a host name or `null`, and a body made before the API sent it has
+no such member: read that as `null`, as `.get()` does here. `get()`,
+`transcript()`, `save()` and `delete()` take `pbx_host`; None sends no
+parameter. `download()` follows the link and needs none.
+
+**You never need it.** With none, or an empty one, we ask the customer's primary
+server. It chooses which server we ask first, and never what the answer is. A
+host name that is not one of our servers now is ignored, so an old webhook
+never makes a request fail. A value that is not one host name is refused with a
+400: letters, digits, `.` and `-`, at most 253 characters.
+
+`list()` does not take it: the list always reads the customer's primary server.
+So for a moment after a save or a delete with `pbx_host`, the list can still
+show the message where it was.
+
 #### Saving and deleting a voicemail
 
 ```python
@@ -1618,10 +1649,10 @@ when it is `None`, use your own backoff.
 | `client.pbx.call_records.transcript(call_record_id, recording_id)` | `pbx-call-records:read` + `pbx-transcripts:read` | One `Transcript`, with its `segments` and `channels`. A 404 `code` says whether it was not requested, is pending, or failed. |
 | `client.pbx.call_records.request_transcript(call_record_id, recording_id)` | `pbx-call-records:read` + `pbx-transcripts:write` | Ask for one capture's transcript. Returns the `requested` (202) or `available` (200) `Transcript`. Safe to repeat. |
 | `client.pbx.voicemails.list(subscriber_id, *, state=None)` | `pbx-voicemails:read` | One mailbox as a `VoicemailList`, newest first: iterable, NOT paged, with `truncated`. `state` is one word, a comma list or a list of words (`new`, `saved`, `deleted`). Items have no link. |
-| `client.pbx.voicemails.get(subscriber_id, key)` | `pbx-voicemails:read` | One `Voicemail`, with `content_url` (five minutes). 404 `voicemail_not_found` when the mailbox no longer holds it. |
-| `client.pbx.voicemails.transcript(subscriber_id, key)` | `pbx-voicemails:read` | Our `VoicemailTranscript` of one voicemail: plain `text` (empty when nobody spoke), `language`, `created_at`. 404 `voicemail_transcript_not_found` when `transcript_status` is `none`. |
-| `client.pbx.voicemails.save(subscriber_id, key)` | `pbx-voicemails:write` | Save a `new` voicemail, or restore a `deleted` one. Returns the `Voicemail` as the mailbox shows it after the move (no link). Safe to send again. |
-| `client.pbx.voicemails.delete(subscriber_id, key)` | `pbx-voicemails:write` | Move the voicemail to the trash (`deleted`); `save()` restores it until the phone system removes it one or two nights later. Returns None (204). Safe to send again. |
+| `client.pbx.voicemails.get(subscriber_id, key, *, pbx_host=None)` | `pbx-voicemails:read` | One `Voicemail`, with `content_url` (five minutes). 404 `voicemail_not_found` when the mailbox no longer holds it. `pbx_host` is the server to ask first: the `pbxHost` of a voicemail webhook. |
+| `client.pbx.voicemails.transcript(subscriber_id, key, *, pbx_host=None)` | `pbx-voicemails:read` | Our `VoicemailTranscript` of one voicemail: plain `text` (empty when nobody spoke), `language`, `created_at`. 404 `voicemail_transcript_not_found` when `transcript_status` is `none`. |
+| `client.pbx.voicemails.save(subscriber_id, key, *, pbx_host=None)` | `pbx-voicemails:write` | Save a `new` voicemail, or restore a `deleted` one. Returns the `Voicemail` as the mailbox shows it after the move (no link). Safe to send again. |
+| `client.pbx.voicemails.delete(subscriber_id, key, *, pbx_host=None)` | `pbx-voicemails:write` | Move the voicemail to the trash (`deleted`); `save()` restores it until the phone system removes it one or two nights later. Returns None (204). Safe to send again. |
 | `client.pbx.voicemails.download(voicemail)` | — (the link is the authorization) | The `audio/wav` bytes behind a `get()` answer's `content_url`, fetched with no `Authorization` header. A voicemail with no link raises `ValueError` before any request. |
 | `client.messages.record(*, from_, to, sender_label, provider_message_id, provider_part_ids, sent_at, body=None, media_urls=(), mark_conversation_read=False)` | `messages:record` | Record a text your own system already sent. Returns an `OutboundMessage`; `replayed` is True on a 200 repeat. |
 | `client.inbound_messages.list(*, number=None, from_=None, kind=None, received_after=None, received_before=None, ids=None, after=None, before=None, page_size=None)` | `numbers:read` or `numbers:messaging` | An `InboundMessagePage` of texts sent to your numbers, newest first: iterable, with `next_cursor`. |

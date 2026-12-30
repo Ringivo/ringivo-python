@@ -10,6 +10,9 @@ Four calls, and what is worth asserting differs between them:
   `content_url`. The link must stay out of `repr()`.
 - `transcript()` reads our transcript of one voicemail from its own
   sub-resource, `.../voicemails/{key}/transcript`: plain text, no turns.
+- `get()`, `transcript()`, `save()` and `delete()` take `pbx_host`, the
+  server a voicemail webhook named. It is one query parameter, and a webhook
+  with no host must send none.
 - `download()` follows the link WITHOUT the bearer token. The link is on the
   same API host the token goes to, which is why that is asserted, and not
   assumed.
@@ -26,6 +29,7 @@ generated-types drift lock checks every member `Voicemail` and
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -41,7 +45,9 @@ from ringivo import (
     VoicemailTranscript,
     __version__,
     is_retryable,
+    webhooks,
 )
+from ringivo._generated_types import VoicemailEvent, VoicemailTranscriptCreatedEvent
 
 BASE_URL = "https://api.yourprovider.example"
 TOKEN_URL = f"{BASE_URL}/oauth/token"
@@ -54,6 +60,7 @@ CONTENT_URL = (
     f"{VOICEMAIL_URL}/content?domain=acme.example&expires=1796942339&user=101&signature=c2lnbmVk"
 )
 CALL_RECORD_ID = "0b0e5a4e-6f5c-5a1e-9d3c-2f4a8b1c7d90"
+PBX_HOST = "core1-west.pbx.example"
 TENANT = "0198c4a1-3d4e-7f50-a1b2-c3d4e5f6a7b8"
 SCOPES = ["pbx-voicemails:read"]
 
@@ -657,3 +664,127 @@ def test_a_refused_move_is_a_typed_api_error_and_is_sent_once(
     assert is_retryable(caught.value) is retryable
     # The client never retries by itself: the retry belongs to the caller.
     assert route.call_count == 1
+
+
+# -- pbx_host: the server a voicemail webhook named ----------------------------------
+
+
+_NAMED_CALLS: dict[str, Callable[..., object]] = {
+    "get": lambda client, **options: client.pbx.voicemails.get(SUBSCRIBER_ID, KEY, **options),
+    "transcript": lambda client, **options: client.pbx.voicemails.transcript(
+        SUBSCRIBER_ID, KEY, **options
+    ),
+    "save": lambda client, **options: client.pbx.voicemails.save(SUBSCRIBER_ID, KEY, **options),
+    "delete": lambda client, **options: client.pbx.voicemails.delete(SUBSCRIBER_ID, KEY, **options),
+}
+_NAMED_URLS = {
+    "get": ("GET", VOICEMAIL_URL),
+    "transcript": ("GET", TRANSCRIPT_URL),
+    "save": ("POST", f"{VOICEMAIL_URL}/save"),
+    "delete": ("DELETE", VOICEMAIL_URL),
+}
+
+
+@pytest.mark.parametrize("call", sorted(_NAMED_CALLS))
+@pytest.mark.parametrize(
+    ("options", "query"),
+    [
+        ({"pbx_host": PBX_HOST}, f"?pbxHost={PBX_HOST}"),
+        # The value of a webhook that names no server.
+        ({"pbx_host": None}, ""),
+        # A call written before the argument existed.
+        ({}, ""),
+    ],
+)
+def test_pbx_host_is_one_query_parameter_and_none_sends_no_parameter(
+    client: Ringivo,
+    respx_mock: respx.MockRouter,
+    call: str,
+    options: dict[str, Any],
+    query: str,
+) -> None:
+    method, url = _NAMED_URLS[call]
+    route = respx_mock.route(host="api.yourprovider.example", path__startswith="/v1/").respond(
+        200, json=_read()
+    )
+
+    _NAMED_CALLS[call](client, **options)
+
+    request = route.calls.last.request
+    assert request.method == method
+    assert str(request.url) == f"{url}{query}"
+
+
+# THE THREE BODIES A RECEIVER CAN GET, typed against the generated shapes:
+# pyright runs over this file, so a sync that makes `pbxHost` required, or no
+# longer nullable, fails here. The last one is a body made before the API sent
+# the member (a delivery that is sent again keeps the body it was made with).
+_NAMES_A_SERVER: VoicemailEvent = {
+    "eventId": "9c3e2a71-4b5d-5e6f-8a9b-0c1d2e3f4a5b",
+    "type": "pbx.voicemail.created",
+    "occurredAt": "2026-12-11T15:30:12+00:00",
+    "data": {"subscriberId": SUBSCRIBER_ID, "key": KEY, "pbxHost": PBX_HOST},
+}
+_NAMES_NONE: VoicemailTranscriptCreatedEvent = {
+    "eventId": "6f1c2b8e-0a4d-5e7f-9b3a-1c2d3e4f5a6b",
+    "type": "pbx.voicemail_transcript.created",
+    "occurredAt": "2026-12-11T15:30:41+00:00",
+    "data": {"subscriberId": SUBSCRIBER_ID, "key": KEY, "pbxHost": None},
+}
+_MADE_BEFORE_THE_MEMBER: VoicemailEvent = {
+    "eventId": "1a2b3c4d-5e6f-5a7b-8c9d-0e1f2a3b4c5d",
+    "type": "pbx.voicemail.saved",
+    "occurredAt": "2026-12-11T16:02:47+00:00",
+    "data": {"subscriberId": SUBSCRIBER_ID, "key": KEY},
+}
+
+
+@pytest.mark.parametrize(
+    ("body", "query"),
+    [
+        (_NAMES_A_SERVER, f"?pbxHost={PBX_HOST}"),
+        (_NAMES_NONE, ""),
+        (_MADE_BEFORE_THE_MEMBER, ""),
+    ],
+    ids=["a host", "null", "no member"],
+)
+def test_the_server_a_webhook_names_goes_back_on_the_read(
+    client: Ringivo,
+    respx_mock: respx.MockRouter,
+    body: VoicemailEvent | VoicemailTranscriptCreatedEvent,
+    query: str,
+) -> None:
+    route = respx_mock.route(host="api.yourprovider.example", path__startswith="/v1/").respond(
+        200, json=_read()
+    )
+
+    # A voicemail event is no message event: the parser hands its body back whole.
+    event = webhooks.parse_message_event(json.loads(json.dumps(body)))
+    data = event.raw["data"]
+    client.pbx.voicemails.get(data["subscriberId"], data["key"], pbx_host=data.get("pbxHost"))
+
+    assert event.type is None
+    assert event.raw == body
+    assert str(route.calls.last.request.url) == f"{VOICEMAIL_URL}{query}"
+
+
+@pytest.mark.parametrize(
+    "event_type",
+    [
+        "pbx.voicemail.created",
+        "pbx.voicemail.saved",
+        "pbx.voicemail.deleted",
+        "pbx.voicemail.purged",
+        "pbx.voicemail_transcript.created",
+    ],
+)
+def test_every_voicemail_webhook_of_the_description_names_the_server(
+    openapi_spec: dict[str, Any], event_type: str
+) -> None:
+    content = openapi_spec["webhooks"][event_type]["post"]["requestBody"]["content"]
+    example = content["application/json"]["example"]
+
+    event = webhooks.parse_message_event(example)
+
+    assert event.raw["type"] == event_type
+    assert event.raw["data"]["pbxHost"] == PBX_HOST

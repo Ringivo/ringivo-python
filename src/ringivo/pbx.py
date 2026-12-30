@@ -737,6 +737,17 @@ class PbxVoicemails:
     `delete()`. A credential for one
     customer can hold either. The download itself needs no scope: the link
     is the authorization.
+
+    `pbx_host` ON THE CALLS THAT NAME ONE VOICEMAIL is the phone system
+    server to ask first. When you act on a voicemail webhook, send back the
+    `pbxHost` of its `data`, as it is: that server has the change first. You
+    never need it. With None, or an empty one, the API asks the customer's
+    primary server. It chooses which server is asked first, and never what
+    the answer is, and a host name that is no server now is ignored, so an
+    old webhook never makes a call fail. `list()` does not take it: the list
+    always reads the customer's primary server, so for a moment after a
+    `save()` or a `delete()` with `pbx_host`, the list can still show the
+    message where it was. `download()` needs none: it follows the link.
     """
 
     def __init__(self, client: Ringivo) -> None:
@@ -776,7 +787,7 @@ class PbxVoicemails:
         )
         return _voicemail_list(response.json())
 
-    def get(self, subscriber_id: str, key: str) -> Voicemail:
+    def get(self, subscriber_id: str, key: str, *, pbx_host: str | None = None) -> Voicemail:
         """Read one voicemail, with its audio link.
 
         `key` is the `key` of a `list()` item: the file name without
@@ -785,19 +796,32 @@ class PbxVoicemails:
         `transcript_status` is `available`, read them with `transcript()`.
         Every read writes an audit entry that names your credential.
 
+        Args:
+            subscriber_id: The mailbox's subscriber, a `subscribers` id.
+            key: The voicemail's `key`.
+            pbx_host: The phone system server to ask first: send back the
+                `pbxHost` of a voicemail webhook's `data`, as it is. One host
+                name: letters, digits, `.` and `-`, at most 253 characters.
+                None sends no parameter.
+
         Raises:
             ApiError: 404 with `code == "voicemail_not_found"` when the
                 mailbox holds no voicemail with that key now (a deleted one
                 stays one or two nights), or `not_found` when no subscriber
                 of yours has that id; 503 `voicemail_source_unavailable`,
-                with `retry_after`.
+                with `retry_after`; 400 when `pbx_host` is not one host
+                name.
 
         Needs `pbx-voicemails:read`.
         """
-        response = self._client.request("GET", _voicemail_path(subscriber_id, key))
+        response = self._client.request(
+            "GET", _voicemail_path(subscriber_id, key), params={"pbxHost": pbx_host}
+        )
         return Voicemail._from_resource(_data_object(response.json()))
 
-    def transcript(self, subscriber_id: str, key: str) -> VoicemailTranscript:
+    def transcript(
+        self, subscriber_id: str, key: str, *, pbx_host: str | None = None
+    ) -> VoicemailTranscript:
         """Read our transcript of one voicemail, as plain text.
 
         `text` is the words of the message, with no speaker labels, and an
@@ -811,6 +835,14 @@ class PbxVoicemails:
         about a minute after it was left; the
         `pbx.voicemail_transcript.created` webhook says when.
 
+        Args:
+            subscriber_id: The mailbox's subscriber, a `subscribers` id.
+            key: The voicemail's `key`.
+            pbx_host: The phone system server to ask first: send back the
+                `pbxHost` of a voicemail webhook's `data`, as it is. One host
+                name: letters, digits, `.` and `-`, at most 253 characters.
+                None sends no parameter.
+
         Raises:
             ApiError: 404 with `code == "voicemail_transcript_not_found"`
                 when we did not transcribe this voicemail,
@@ -818,14 +850,19 @@ class PbxVoicemails:
                 with that key now (the transcript goes with the message), or
                 `not_found` when no subscriber of yours has that id or the
                 transcript cannot be read now (ask again later); 503
-                `voicemail_source_unavailable`, with `retry_after`.
+                `voicemail_source_unavailable`, with `retry_after`; 400 when
+                `pbx_host` is not one host name.
 
         Needs `pbx-voicemails:read`.
         """
-        response = self._client.request("GET", f"{_voicemail_path(subscriber_id, key)}/transcript")
+        response = self._client.request(
+            "GET",
+            f"{_voicemail_path(subscriber_id, key)}/transcript",
+            params={"pbxHost": pbx_host},
+        )
         return VoicemailTranscript._from_resource(_data_object(response.json()))
 
-    def save(self, subscriber_id: str, key: str) -> Voicemail:
+    def save(self, subscriber_id: str, key: str, *, pbx_host: str | None = None) -> Voicemail:
         """Save one voicemail, or restore a deleted one.
 
         Moves the message to the saved folder, as the phone's own save
@@ -838,6 +875,14 @@ class PbxVoicemails:
         `get()` for a link). SAFE TO SEND AGAIN: a message that
         is already saved answers at once and changes nothing.
 
+        Args:
+            subscriber_id: The mailbox's subscriber, a `subscribers` id.
+            key: The voicemail's `key`.
+            pbx_host: The phone system server to ask first: send back the
+                `pbxHost` of a voicemail webhook's `data`, as it is. One host
+                name: letters, digits, `.` and `-`, at most 253 characters.
+                None sends no parameter.
+
         Raises:
             ApiError: 404 with `code == "voicemail_not_found"` when the
                 mailbox holds no voicemail with that key now (a message the
@@ -847,14 +892,18 @@ class PbxVoicemails:
                 `retry_after`, when the phone system did not answer or the
                 mailbox still shows the message where it was. Send the same
                 call again after `retry_after` seconds. The client does not
-                retry by itself.
+                retry by itself. 400 when `pbx_host` is not one host name.
 
         Needs `pbx-voicemails:write`.
         """
-        response = self._client.request("POST", f"{_voicemail_path(subscriber_id, key)}/save")
+        response = self._client.request(
+            "POST",
+            f"{_voicemail_path(subscriber_id, key)}/save",
+            params={"pbxHost": pbx_host},
+        )
         return Voicemail._from_resource(_data_object(response.json()))
 
-    def delete(self, subscriber_id: str, key: str) -> None:
+    def delete(self, subscriber_id: str, key: str, *, pbx_host: str | None = None) -> None:
         """Delete one voicemail: move it to the trash.
 
         As the phone's own delete does: its `state` becomes `deleted`, and
@@ -866,6 +915,14 @@ class PbxVoicemails:
         moves it, reads the mailbox again, and answers 204. SAFE TO SEND
         AGAIN: a message that is already deleted answers 204 at once.
 
+        Args:
+            subscriber_id: The mailbox's subscriber, a `subscribers` id.
+            key: The voicemail's `key`.
+            pbx_host: The phone system server to ask first: send back the
+                `pbxHost` of a voicemail webhook's `data`, as it is. One host
+                name: letters, digits, `.` and `-`, at most 253 characters.
+                None sends no parameter.
+
         Raises:
             ApiError: 404 `voicemail_not_found` when the mailbox holds no
                 voicemail with that key now (the phone system already
@@ -874,11 +931,14 @@ class PbxVoicemails:
                 `voicemail_source_unavailable`, with `retry_after`, when the
                 phone system did not answer or the mailbox still shows the
                 message where it was. Send the same call again after
-                `retry_after` seconds.
+                `retry_after` seconds. 400 when `pbx_host` is not one host
+                name.
 
         Needs `pbx-voicemails:write`.
         """
-        self._client.request("DELETE", _voicemail_path(subscriber_id, key))
+        self._client.request(
+            "DELETE", _voicemail_path(subscriber_id, key), params={"pbxHost": pbx_host}
+        )
 
     def download(self, voicemail: Voicemail) -> bytes:
         """The voicemail's audio, `audio/wav`: follow its `content_url`.

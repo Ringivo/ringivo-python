@@ -457,6 +457,8 @@ class AsyncPbxVoicemails:
     the phone system on every call, its transcript (`transcript()`), and
     its two moves, `save()` and `delete()`. A 503 `voicemail_source_unavailable` carries `retry_after`.
     Needs `pbx-voicemails:read`, or `pbx-voicemails:write` for the moves.
+    `pbx_host`, on the calls that name one voicemail, is the phone system
+    server to ask first, as on `PbxVoicemails`.
     """
 
     def __init__(self, client: AsyncRingivo) -> None:
@@ -484,7 +486,7 @@ class AsyncPbxVoicemails:
         )
         return _voicemail_list(response.json())
 
-    async def get(self, subscriber_id: str, key: str) -> Voicemail:
+    async def get(self, subscriber_id: str, key: str, *, pbx_host: str | None = None) -> Voicemail:
         """Read one voicemail, with its audio link.
 
         The awaited twin of `PbxVoicemails.get`. The words are not on it:
@@ -494,10 +496,14 @@ class AsyncPbxVoicemails:
 
         Needs `pbx-voicemails:read`.
         """
-        response = await self._client.request("GET", _voicemail_path(subscriber_id, key))
+        response = await self._client.request(
+            "GET", _voicemail_path(subscriber_id, key), params={"pbxHost": pbx_host}
+        )
         return Voicemail._from_resource(_data_object(response.json()))
 
-    async def transcript(self, subscriber_id: str, key: str) -> VoicemailTranscript:
+    async def transcript(
+        self, subscriber_id: str, key: str, *, pbx_host: str | None = None
+    ) -> VoicemailTranscript:
         """Read our transcript of one voicemail, as plain text.
 
         The awaited twin of `PbxVoicemails.transcript`. A 404 with
@@ -507,11 +513,13 @@ class AsyncPbxVoicemails:
         Needs `pbx-voicemails:read`.
         """
         response = await self._client.request(
-            "GET", f"{_voicemail_path(subscriber_id, key)}/transcript"
+            "GET",
+            f"{_voicemail_path(subscriber_id, key)}/transcript",
+            params={"pbxHost": pbx_host},
         )
         return VoicemailTranscript._from_resource(_data_object(response.json()))
 
-    async def save(self, subscriber_id: str, key: str) -> Voicemail:
+    async def save(self, subscriber_id: str, key: str, *, pbx_host: str | None = None) -> Voicemail:
         """Save one voicemail, or restore a deleted one.
 
         The awaited twin of `PbxVoicemails.save`: the answer is the
@@ -521,10 +529,14 @@ class AsyncPbxVoicemails:
 
         Needs `pbx-voicemails:write`.
         """
-        response = await self._client.request("POST", f"{_voicemail_path(subscriber_id, key)}/save")
+        response = await self._client.request(
+            "POST",
+            f"{_voicemail_path(subscriber_id, key)}/save",
+            params={"pbxHost": pbx_host},
+        )
         return Voicemail._from_resource(_data_object(response.json()))
 
-    async def delete(self, subscriber_id: str, key: str) -> None:
+    async def delete(self, subscriber_id: str, key: str, *, pbx_host: str | None = None) -> None:
         """Delete one voicemail: move it to the trash.
 
         The awaited twin of `PbxVoicemails.delete`: None once the mailbox
@@ -533,7 +545,9 @@ class AsyncPbxVoicemails:
 
         Needs `pbx-voicemails:write`.
         """
-        await self._client.request("DELETE", _voicemail_path(subscriber_id, key))
+        await self._client.request(
+            "DELETE", _voicemail_path(subscriber_id, key), params={"pbxHost": pbx_host}
+        )
 
     async def download(self, voicemail: Voicemail) -> bytes:
         """The voicemail's audio, `audio/wav`: follow its `content_url`.

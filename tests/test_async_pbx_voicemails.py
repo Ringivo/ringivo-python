@@ -9,6 +9,7 @@ asserted in the sync file.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -307,3 +308,49 @@ async def test_a_move_the_mailbox_did_not_show_is_a_retryable_503_sent_once(
     assert caught.value.retry_after == 5
     assert is_retryable(caught.value) is True
     assert route.call_count == 1
+
+
+_NAMED_CALLS: dict[str, Callable[..., Awaitable[object]]] = {
+    "get": lambda client, **options: client.pbx.voicemails.get(SUBSCRIBER_ID, KEY, **options),
+    "transcript": lambda client, **options: client.pbx.voicemails.transcript(
+        SUBSCRIBER_ID, KEY, **options
+    ),
+    "save": lambda client, **options: client.pbx.voicemails.save(SUBSCRIBER_ID, KEY, **options),
+    "delete": lambda client, **options: client.pbx.voicemails.delete(SUBSCRIBER_ID, KEY, **options),
+}
+_NAMED_URLS = {
+    "get": ("GET", VOICEMAIL_URL),
+    "transcript": ("GET", f"{VOICEMAIL_URL}/transcript"),
+    "save": ("POST", f"{VOICEMAIL_URL}/save"),
+    "delete": ("DELETE", VOICEMAIL_URL),
+}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("call", sorted(_NAMED_CALLS))
+@pytest.mark.parametrize(
+    ("options", "query"),
+    [
+        ({"pbx_host": "core1-west.pbx.example"}, "?pbxHost=core1-west.pbx.example"),
+        ({"pbx_host": None}, ""),
+        ({}, ""),
+    ],
+)
+async def test_pbx_host_is_one_query_parameter_and_none_sends_no_parameter(
+    client: AsyncRingivo,
+    respx_mock: respx.MockRouter,
+    call: str,
+    options: dict[str, Any],
+    query: str,
+) -> None:
+    method, url = _NAMED_URLS[call]
+    route = respx_mock.route(host="api.yourprovider.example", path__startswith="/v1/").respond(
+        200, json={"data": _resource()}
+    )
+
+    async with client:
+        await _NAMED_CALLS[call](client, **options)
+
+    request = route.calls.last.request
+    assert request.method == method
+    assert str(request.url) == f"{url}{query}"

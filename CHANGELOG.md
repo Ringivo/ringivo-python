@@ -1,5 +1,23 @@
 # Release notes
 
+## Unreleased — Added
+
+- **After a voicemail webhook, ask the server that has the change first:
+  `pbx_host`.** `pbx.voicemails.get()`, `transcript()`, `save()` and
+  `delete()` take an optional `pbx_host`, sent as the query parameter
+  `pbxHost`. The `data` of `pbx.voicemail.created`, `.saved`, `.deleted`,
+  `.purged` and `pbx.voicemail_transcript.created` can carry `pbxHost` (a host
+  name or `null`): send it back as it is. You never need it: with None, no
+  parameter is sent and the API asks the customer's primary server, and a host
+  name that is no server now is ignored. A value that is not one host name is
+  an `ApiError` 400. `list()` does not take it, and `download()` needs none.
+  Applies to both clients. Migration: none.
+- **Vendored API description.** The spec and the generated types are at the
+  current API description (revision fc5635e). In `ringivo._generated_types`,
+  `VoicemailEventData` and `VoicemailTranscriptCreatedEventData` have the
+  optional `pbxHost`, `ErrorCode` has `email_not_confirmed`, and a phone
+  number has `outboundCallerName`.
+
 ## 0.27.0 (2026-12-16) — Added
 
 - **Voicemail: `client.pbx.voicemails`.** `list(subscriber_id, *, state=None)`
