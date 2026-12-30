@@ -12,6 +12,17 @@
   name that is no server now is ignored. A value that is not one host name is
   an `ApiError` 400. `list()` does not take it, and `download()` needs none.
   Applies to both clients. Migration: none.
+- **The outbound caller name of a number: `client.phone_numbers`.**
+  `set_outbound_caller_name(phone_number_id, name)` sets the name that people
+  see when the number calls them (CNAM), and
+  `remove_outbound_caller_name(phone_number_id)` removes it. Both return None.
+  A name is 1 to 15 characters, and we save it in capital letters; another one
+  is an `ApiError` 422. A number on your own carrier or with text messaging
+  only cannot have one (`ApiError` 409 `outbound_caller_name_not_available`).
+  Both calls are safe to send again. Read the saved name with
+  `client.request("GET", "/v1/phone-numbers/{id}")`, in `outboundCallerName`.
+  Need `numbers:update`. Applies to both clients.
+- **New public names `PhoneNumbers` and `AsyncPhoneNumbers`.**
 - **Vendored API description.** The spec and the generated types are at the
   current API description (revision fc5635e). In `ringivo._generated_types`,
   `VoicemailEventData` and `VoicemailTranscriptCreatedEventData` have the

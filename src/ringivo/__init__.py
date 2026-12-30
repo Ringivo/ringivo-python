@@ -75,6 +75,10 @@ a label that keeps the API's label rule.
 `client.inbound_messages` reads the texts somebody sent to your numbers:
 list them, or read one. It needs `numbers:read` or `numbers:messaging`.
 
+`client.phone_numbers` sets and removes the outbound caller name of one of
+your numbers: the name that people see when the number calls them (CNAM). It
+needs `numbers:update`.
+
 Webhook receivers want `ringivo.webhooks.verify()`, which needs no client
 and no network — it is pure computation, so both clients share the one.
 `ringivo.webhooks.parse_message_event()` reads a verified
@@ -109,6 +113,7 @@ from .async_pbx import (
     AsyncPbxSubscribers,
     AsyncPbxVoicemails,
 )
+from .async_phone_numbers import AsyncPhoneNumbers
 from .async_webhook_deliveries import AsyncWebhookDeliveries
 from .async_webhook_endpoints import AsyncWebhookEndpoints
 from .async_webhook_test_deliveries import AsyncWebhookTestDeliveries
@@ -184,6 +189,7 @@ from .models import (
     WebhookTestDeliveryPage,
 )
 from .pbx import Pbx, PbxCallRecords, PbxDevices, PbxSubscribers, PbxVoicemails
+from .phone_numbers import PhoneNumbers
 from .webhook_deliveries import WebhookDeliveries
 from .webhook_endpoints import WebhookEndpoints
 from .webhook_test_deliveries import WebhookTestDeliveries
@@ -204,6 +210,7 @@ __all__ = [
     "AsyncPbxDevices",
     "AsyncPbxSubscribers",
     "AsyncPbxVoicemails",
+    "AsyncPhoneNumbers",
     "AsyncRingivo",
     "AsyncWebhookDeliveries",
     "AsyncWebhookEndpoints",
@@ -256,6 +263,7 @@ __all__ = [
     "PbxSubscriberPage",
     "PbxSubscribers",
     "PbxVoicemails",
+    "PhoneNumbers",
     "Recording",
     "RecordingAudioMissingError",
     "Ringivo",

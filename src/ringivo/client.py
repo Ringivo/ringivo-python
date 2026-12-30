@@ -87,6 +87,7 @@ from .faxes import Faxes
 from .inbound_messages import InboundMessages
 from .messages import Messages
 from .pbx import Pbx
+from .phone_numbers import PhoneNumbers
 from .webhook_deliveries import WebhookDeliveries
 from .webhook_endpoints import WebhookEndpoints
 from .webhook_test_deliveries import WebhookTestDeliveries
@@ -231,6 +232,7 @@ class Ringivo:
         self.webhook_test_deliveries = WebhookTestDeliveries(self)
         self.messages = Messages(self)
         self.inbound_messages = InboundMessages(self)
+        self.phone_numbers = PhoneNumbers(self)
 
     @property
     def base_url(self) -> str:

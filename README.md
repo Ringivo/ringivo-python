@@ -7,7 +7,8 @@ It also reads your customers' phone systems — the subscribers, their
 registrations and the call log — places a call from one, and sets the web
 page their phone apps show in the menu. For text
 messaging it records a text your own system already sent, reads the texts
-sent to your numbers, and parses the `message.*` webhook events.
+sent to your numbers, and parses the `message.*` webhook events. It sets the
+name that people see when one of your numbers calls them.
 
 ```
 pip install ringivo
@@ -65,7 +66,8 @@ one customer cannot hold it however it is asked for. The webhook calls need
 account: a `fax:*` token already reaches those. The phone-system calls need
 `pbx-users:read` for subscribers and their devices, `pbx-call-records:read`
 for the call log, and `pbx-calls:write` to place a call. Recording a text
-you already sent needs `messages:record`.
+you already sent needs `messages:record`, and the outbound caller name of a
+number needs `numbers:update`.
 
 A client that provisions accounts and then reads them asks for both:
 
@@ -1287,6 +1289,39 @@ for item in message.media:
   item's `filename`. It comes from the sender's carrier, so never use it as
   a path on your disk as it is. Pick a file extension from `content_type`.
 
+## The name people see when your number calls
+
+`client.phone_numbers.set_outbound_caller_name()` sets the name that people
+see when one of your numbers calls them (CNAM), and
+`remove_outbound_caller_name()` removes it. Both return None and need
+`numbers:update`, a scope that does nothing else.
+
+```python
+    client.phone_numbers.set_outbound_caller_name(number_id, "Harbor Dental")
+
+    number = client.request("GET", f"/v1/phone-numbers/{number_id}").json()["data"]
+    print(number["attributes"]["outboundCallerName"]["name"])  # HARBOR DENTAL
+```
+
+This client has no method that reads a number, so the read above uses
+`client.request()`. It needs `numbers:read`. `name` is None when the number has
+no saved name.
+
+- **The rules for a name:** 1 to 15 characters; letters, digits, spaces and the
+  marks `. , & - '`; at least one letter. Spaces at either end are removed, two
+  or more spaces together become one, and a curly apostrophe becomes a straight
+  one. We save capital letters, because phones show capital letters. Another
+  name is an `ApiError` 422 on `/name`.
+- **A number on your own carrier and a number that has text messaging only
+  cannot have a name:** an `ApiError` 409 with `code`
+  `outbound_caller_name_not_available`. A toll-free number can have one. A
+  remove is never refused this way.
+- **The name stays on the number** when you take the number back from its
+  customer or assign it to another customer.
+- Both are safe to send again: the name that the number has changes nothing,
+  and a remove returns None also when the number had no name.
+- A credential issued for one customer cannot set or remove the name (403).
+
 ## The async client
 
 `AsyncRingivo` is the same client for programs already running on asyncio.
@@ -1658,6 +1693,8 @@ when it is `None`, use your own backoff.
 | `client.inbound_messages.list(*, number=None, from_=None, kind=None, received_after=None, received_before=None, ids=None, after=None, before=None, page_size=None)` | `numbers:read` or `numbers:messaging` | An `InboundMessagePage` of texts sent to your numbers, newest first: iterable, with `next_cursor`. |
 | `client.inbound_messages.get(inbound_message_id)` | `numbers:read` or `numbers:messaging` | One `InboundMessage`. A message to a number you do not carry text messaging for is a 404. |
 | `client.inbound_messages.download_media(item)` | — (the link is the authorization) | The bytes of one `InboundMessageMediaWithLink`, fetched from its `content_url` with no `Authorization` header. `ValueError` when the item has no link. |
+| `client.phone_numbers.set_outbound_caller_name(phone_number_id, name)` | `numbers:update` | Set the name that people see when the number calls them (CNAM). Returns None. Safe to send again. |
+| `client.phone_numbers.remove_outbound_caller_name(phone_number_id)` | `numbers:update` | Remove that name. None also when the number had none. |
 | `webhooks.verify(payload, header, secret, *, tolerance=300)` | — | Raises unless the body is genuine and fresh. |
 | `webhooks.parse_message_event(payload)` | — | A `MessageEvent` from a decoded body: a `MessageReceivedEvent`, `MessageSentEvent`, `MessageDeliveredEvent` or `MessageFailedEvent`, one per event type, or an `UnknownMessageEvent` for anything else. `event.test` is True on a test event. Never raises on content. |
 | `sender_label(text)` | — | A valid record label made from any text. |
@@ -1688,8 +1725,8 @@ field" on `fax_accounts`, rather than "I said nothing".
 
 ### Reaching an endpoint this client does not wrap
 
-The table above is the fax, customer, webhook, phone-system, message-record
-and received-message surfaces.
+The table above is the fax, customer, webhook, phone-system, message-record,
+received-message and outbound-caller-name surfaces.
 For anything else the API offers, use `client.request()` — the same escape
 hatch in both clients, awaited on the async one:
 
