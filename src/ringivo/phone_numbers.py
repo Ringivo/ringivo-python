@@ -1,6 +1,6 @@
 """Your numbers: the name that people see when one of them calls.
 
-    client.phone_numbers.set_outbound_caller_name(number_id, "Harbor Dental")
+    client.phone_numbers.set_outbound_caller_name(number_id, name="Harbor Dental")
     client.phone_numbers.remove_outbound_caller_name(number_id)
 
 -- ONLY THE OUTBOUND CALLER NAME IS HERE ----------------------------------------
@@ -43,7 +43,7 @@ class PhoneNumbers:
     def __init__(self, client: Ringivo) -> None:
         self._client = client
 
-    def set_outbound_caller_name(self, phone_number_id: str, name: str) -> None:
+    def set_outbound_caller_name(self, phone_number_id: str, *, name: str) -> None:
         """Set the outbound caller name of a number.
 
         This is the name that people see when this number calls them (CNAM).

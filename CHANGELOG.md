@@ -13,8 +13,8 @@
   an `ApiError` 400. `list()` does not take it, and `download()` needs none.
   Applies to both clients. Migration: none.
 - **The outbound caller name of a number: `client.phone_numbers`.**
-  `set_outbound_caller_name(phone_number_id, name)` sets the name that people
-  see when the number calls them (CNAM), and
+  `set_outbound_caller_name(phone_number_id, *, name)` sets the name that
+  people see when the number calls them (CNAM), and
   `remove_outbound_caller_name(phone_number_id)` removes it. Both return None.
   A name is 1 to 15 characters, and we save it in capital letters; another one
   is an `ApiError` 422. A number on your own carrier or with text messaging

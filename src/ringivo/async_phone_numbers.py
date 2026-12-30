@@ -28,7 +28,7 @@ class AsyncPhoneNumbers:
     def __init__(self, client: AsyncRingivo) -> None:
         self._client = client
 
-    async def set_outbound_caller_name(self, phone_number_id: str, name: str) -> None:
+    async def set_outbound_caller_name(self, phone_number_id: str, *, name: str) -> None:
         """Set the outbound caller name of a number.
 
         The awaited twin of `PhoneNumbers.set_outbound_caller_name`: the same

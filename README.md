@@ -1297,7 +1297,7 @@ see when one of your numbers calls them (CNAM), and
 `numbers:update`, a scope that does nothing else.
 
 ```python
-    client.phone_numbers.set_outbound_caller_name(number_id, "Harbor Dental")
+    client.phone_numbers.set_outbound_caller_name(number_id, name="Harbor Dental")
 
     number = client.request("GET", f"/v1/phone-numbers/{number_id}").json()["data"]
     print(number["attributes"]["outboundCallerName"]["name"])  # HARBOR DENTAL
@@ -1693,7 +1693,7 @@ when it is `None`, use your own backoff.
 | `client.inbound_messages.list(*, number=None, from_=None, kind=None, received_after=None, received_before=None, ids=None, after=None, before=None, page_size=None)` | `numbers:read` or `numbers:messaging` | An `InboundMessagePage` of texts sent to your numbers, newest first: iterable, with `next_cursor`. |
 | `client.inbound_messages.get(inbound_message_id)` | `numbers:read` or `numbers:messaging` | One `InboundMessage`. A message to a number you do not carry text messaging for is a 404. |
 | `client.inbound_messages.download_media(item)` | — (the link is the authorization) | The bytes of one `InboundMessageMediaWithLink`, fetched from its `content_url` with no `Authorization` header. `ValueError` when the item has no link. |
-| `client.phone_numbers.set_outbound_caller_name(phone_number_id, name)` | `numbers:update` | Set the name that people see when the number calls them (CNAM). Returns None. Safe to send again. |
+| `client.phone_numbers.set_outbound_caller_name(phone_number_id, *, name)` | `numbers:update` | Set the name that people see when the number calls them (CNAM). Returns None. Safe to send again. |
 | `client.phone_numbers.remove_outbound_caller_name(phone_number_id)` | `numbers:update` | Remove that name. None also when the number had none. |
 | `webhooks.verify(payload, header, secret, *, tolerance=300)` | — | Raises unless the body is genuine and fresh. |
 | `webhooks.parse_message_event(payload)` | — | A `MessageEvent` from a decoded body: a `MessageReceivedEvent`, `MessageSentEvent`, `MessageDeliveredEvent` or `MessageFailedEvent`, one per event type, or an `UnknownMessageEvent` for anything else. `event.test` is True on a test event. Never raises on content. |

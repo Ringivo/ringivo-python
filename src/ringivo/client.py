@@ -5,7 +5,8 @@ one `httpx.Client` with the auth flow attached, and the resource namespaces
 hung off it (`client.faxes`, `client.fax_accounts`,
 `client.fax_account_users`, `client.customers`, `client.pbx`,
 `client.webhook_endpoints`, `client.webhook_deliveries`,
-`client.webhook_test_deliveries`, `client.messages`, `client.inbound_messages`).
+`client.webhook_test_deliveries`, `client.messages`, `client.inbound_messages`,
+`client.phone_numbers`).
 
 -- NO HOSTNAME IS COMPILED IN --------------------------------------------------
 `base_url` is required and has no default. This package is grey-label: the
@@ -131,11 +132,12 @@ class Ringivo:
             `webhooks:read` and `webhooks:write`, except on a
             `fax_account`-scoped endpoint, which a `fax:*` token already
             reaches. `messages.record()` needs `messages:record`;
-            `inbound_messages` needs `numbers:read` or `numbers:messaging`. What the token ends up carrying is the intersection
-            with what your grant allows, and a scope outside that is
-            dropped rather than refused as long as something survives, so
-            an over-broad request fails later at the resource rather than
-            here.
+            `inbound_messages` needs `numbers:read` or `numbers:messaging`;
+            `phone_numbers` needs `numbers:update`. What the token ends up
+            carrying is the intersection with what your grant allows, and a
+            scope outside that is dropped rather than refused as long as
+            something survives, so an over-broad request fails later at the
+            resource rather than here.
         timeout: Seconds any single request may take, token requests
             included — or an `httpx.Timeout` to set each phase (connect,
             read, write, pool) on its own.

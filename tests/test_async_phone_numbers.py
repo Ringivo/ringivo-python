@@ -58,7 +58,7 @@ async def test_set_sends_the_name_as_one_flat_json_member(
 ) -> None:
     route = respx_mock.post(NAME_URL).mock(return_value=httpx.Response(204))
 
-    await client.phone_numbers.set_outbound_caller_name(NUMBER_ID, "Harbor Dental")
+    await client.phone_numbers.set_outbound_caller_name(NUMBER_ID, name="Harbor Dental")
 
     request = route.calls.last.request
     assert json.loads(request.content) == {"name": "Harbor Dental"}
@@ -85,7 +85,7 @@ async def test_a_number_that_cannot_have_a_name_is_a_409_with_its_code(
     )
 
     with pytest.raises(ApiError) as caught:
-        await client.phone_numbers.set_outbound_caller_name(NUMBER_ID, "Harbor Dental")
+        await client.phone_numbers.set_outbound_caller_name(NUMBER_ID, name="Harbor Dental")
 
     assert caught.value.status_code == 409
     assert caught.value.code == "outbound_caller_name_not_available"
