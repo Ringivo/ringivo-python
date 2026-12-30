@@ -12533,6 +12533,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PbxSubscriberId'
         - $ref: '#/components/parameters/VoicemailKey'
+        - $ref: '#/components/parameters/VoicemailPbxHost'
       responses:
         '200':
           description: The voicemail.
@@ -12563,6 +12564,8 @@ paths:
                       data: { type: subscribers, id: 6f98cc5d-5248-5100-9967-8606e2993077 }
                   links:
                     self: https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209153012004211-6cc082866aafdc5dee7a480c2d339c76
+        '400':
+          $ref: '#/components/responses/BadVoicemailPbxHost'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -12601,9 +12604,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PbxSubscriberId'
         - $ref: '#/components/parameters/VoicemailKey'
+        - $ref: '#/components/parameters/VoicemailPbxHost'
       responses:
         '204':
           description: The mailbox shows the message deleted. No body.
+        '400':
+          $ref: '#/components/responses/BadVoicemailPbxHost'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -12645,6 +12651,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PbxSubscriberId'
         - $ref: '#/components/parameters/VoicemailKey'
+        - $ref: '#/components/parameters/VoicemailPbxHost'
       responses:
         '200':
           description: The transcript.
@@ -12665,6 +12672,8 @@ paths:
                       data: { type: voicemails, id: 6f98cc5d-5248-5100-9967-8606e2993077:vm-20261209153012004211-6cc082866aafdc5dee7a480c2d339c76 }
                   links:
                     self: https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209153012004211-6cc082866aafdc5dee7a480c2d339c76/transcript
+        '400':
+          $ref: '#/components/responses/BadVoicemailPbxHost'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -12703,6 +12712,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PbxSubscriberId'
         - $ref: '#/components/parameters/VoicemailKey'
+        - $ref: '#/components/parameters/VoicemailPbxHost'
       responses:
         '200':
           description: The voicemail, saved.
@@ -12731,6 +12741,8 @@ paths:
                       data: { type: subscribers, id: 6f98cc5d-5248-5100-9967-8606e2993077 }
                   links:
                     self: https://api.yourprovider.example/v1/pbx/subscribers/6f98cc5d-5248-5100-9967-8606e2993077/voicemails/vm-20261209153012004211-6cc082866aafdc5dee7a480c2d339c76
+        '400':
+          $ref: '#/components/responses/BadVoicemailPbxHost'
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -12787,6 +12799,20 @@ paths:
           in: query
           required: true
           description: Part of the signature, minted for you. Do not edit it.
+          schema: { type: string }
+        - name: state
+          in: query
+          required: false
+          description: |
+            The state the message was in when the link was made. Part of the signature, minted for you.
+            Do not edit it. A message that changed its state after that still plays.
+          schema: { type: string }
+        - name: pbxHost
+          in: query
+          required: false
+          description: |
+            The phone system server that we read the message on. Part of the signature, minted for you. Do
+            not edit it.
           schema: { type: string }
         - name: expires
           in: query
@@ -13719,9 +13745,11 @@ webhooks:
 
         **The words are not in this body.** `data` names the voicemail: `subscriberId` and `key`
         are the address of the voicemail; its words are at
-        `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}/transcript`, as plain text. A
-        message with no speech in it also sends this event; its transcript's `text` is empty. Both
-        reads answer 404 `voicemail_not_found` when the message has gone from the mailbox.
+        `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}/transcript`, as plain text.
+        `pbxHost` is the phone system server that asked for the transcript (or `null`): send it back
+        on a read, and we ask that server first. A message with no speech in it also sends this event;
+        its transcript's `text` is empty. Both reads answer 404 `voicemail_not_found` when the message
+        has gone from the mailbox.
 
         **At most one transcript for each voicemail.** A repeat of one send carries the same
         `eventId`: the id is derived from the transcript. Dedupe on it, as the envelope says.
@@ -13744,6 +13772,7 @@ webhooks:
               data:
                 subscriberId: 3f2c9a7e-5b1d-5c4e-8a6f-0d9e8c7b6a51
                 key: vm-20261211153012004211-6cc082866aafdc5dee7a480c2d339c76
+                pbxHost: core1-west.pbx.example
       responses:
         '2XX':
           description: Any 2XX means you accepted it.
@@ -13762,15 +13791,17 @@ webhooks:
         when the phone system sends the change again or two of its servers each report it. Every copy
         has the same `eventId`: dedupe on it.
 
-        **The body is the address of the voicemail, and nothing else.** `data` has `subscriberId` and
-        `key`, the path of its read, `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`. No
-        link and no text. The read is the truth: an event can be lost, and two changes can arrive in
-        an order other than the order they were made in.
+        **The body is the address of the voicemail, and the server that reported the change.** `data`
+        has `subscriberId` and `key`, the path of its read,
+        `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`, and `pbxHost`, the phone system
+        server that has the change first (or `null`). Send `pbxHost` back on the read, and we ask that
+        server first. No link and no text. The read is the truth: an event can be lost, and two changes
+        can arrive in an order other than the order they were made in.
 
         **Copies carry one `eventId`.** The id is made from the subscriber, the key and the event
-        name, so every copy of one change has the same id. Dedupe on it, as the envelope says. The
-        same change made again later (a voicemail saved, deleted and saved again) also carries the
-        same id.
+        name, so every copy of one change has the same id, also when two copies name two servers in
+        `pbxHost`. Dedupe on it, as the envelope says. The same change made again later (a voicemail
+        saved, deleted and saved again) also carries the same id.
 
         **Scope: `tenant` and `customer`.** Only a change in a mailbox of one of your customers sends
         this event.
@@ -13790,6 +13821,7 @@ webhooks:
               data:
                 subscriberId: 3f2c9a7e-5b1d-5c4e-8a6f-0d9e8c7b6a51
                 key: vm-20261211153012004211-6cc082866aafdc5dee7a480c2d339c76
+                pbxHost: core1-west.pbx.example
       responses:
         '2XX':
           description: Any 2XX means you accepted it.
@@ -13803,15 +13835,17 @@ webhooks:
         Fired when a voicemail moved to the saved folder: a user saved it, or took it back out of the
         trash. Its read then has `state: saved`.
 
-        **The body is the address of the voicemail, and nothing else.** `data` has `subscriberId` and
-        `key`, the path of its read, `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`. No
-        link and no text. The read is the truth: an event can be lost, and two changes can arrive in
-        an order other than the order they were made in.
+        **The body is the address of the voicemail, and the server that reported the change.** `data`
+        has `subscriberId` and `key`, the path of its read,
+        `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`, and `pbxHost`, the phone system
+        server that has the change first (or `null`). Send `pbxHost` back on the read, and we ask that
+        server first. No link and no text. The read is the truth: an event can be lost, and two changes
+        can arrive in an order other than the order they were made in.
 
         **Copies carry one `eventId`.** The id is made from the subscriber, the key and the event
-        name, so every copy of one change has the same id. Dedupe on it, as the envelope says. The
-        same change made again later (a voicemail saved, deleted and saved again) also carries the
-        same id.
+        name, so every copy of one change has the same id, also when two copies name two servers in
+        `pbxHost`. Dedupe on it, as the envelope says. The same change made again later (a voicemail
+        saved, deleted and saved again) also carries the same id.
 
         **Scope: `tenant` and `customer`.** Only a change in a mailbox of one of your customers sends
         this event.
@@ -13831,6 +13865,7 @@ webhooks:
               data:
                 subscriberId: 3f2c9a7e-5b1d-5c4e-8a6f-0d9e8c7b6a51
                 key: vm-20261211153012004211-6cc082866aafdc5dee7a480c2d339c76
+                pbxHost: core1-west.pbx.example
       responses:
         '2XX':
           description: Any 2XX means you accepted it.
@@ -13844,15 +13879,17 @@ webhooks:
         Fired when a voicemail moved to the trash. Its read then has `state: deleted`. The phone
         system removes it for good after one or two nights, and sends `pbx.voicemail.purged` then.
 
-        **The body is the address of the voicemail, and nothing else.** `data` has `subscriberId` and
-        `key`, the path of its read, `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`. No
-        link and no text. The read is the truth: an event can be lost, and two changes can arrive in
-        an order other than the order they were made in.
+        **The body is the address of the voicemail, and the server that reported the change.** `data`
+        has `subscriberId` and `key`, the path of its read,
+        `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`, and `pbxHost`, the phone system
+        server that has the change first (or `null`). Send `pbxHost` back on the read, and we ask that
+        server first. No link and no text. The read is the truth: an event can be lost, and two changes
+        can arrive in an order other than the order they were made in.
 
         **Copies carry one `eventId`.** The id is made from the subscriber, the key and the event
-        name, so every copy of one change has the same id. Dedupe on it, as the envelope says. The
-        same change made again later (a voicemail saved, deleted and saved again) also carries the
-        same id.
+        name, so every copy of one change has the same id, also when two copies name two servers in
+        `pbxHost`. Dedupe on it, as the envelope says. The same change made again later (a voicemail
+        saved, deleted and saved again) also carries the same id.
 
         **Scope: `tenant` and `customer`.** Only a change in a mailbox of one of your customers sends
         this event.
@@ -13872,6 +13909,7 @@ webhooks:
               data:
                 subscriberId: 3f2c9a7e-5b1d-5c4e-8a6f-0d9e8c7b6a51
                 key: vm-20261211153012004211-6cc082866aafdc5dee7a480c2d339c76
+                pbxHost: core1-west.pbx.example
       responses:
         '2XX':
           description: Any 2XX means you accepted it.
@@ -13885,15 +13923,17 @@ webhooks:
         Fired when a voicemail left the mailbox for good: the nightly pass emptied the trash, or a
         user deleted it from the trash. Its read now answers 404 `voicemail_not_found`.
 
-        **The body is the address of the voicemail, and nothing else.** `data` has `subscriberId` and
-        `key`, the path of its read, `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`. No
-        link and no text. The read is the truth: an event can be lost, and two changes can arrive in
-        an order other than the order they were made in.
+        **The body is the address of the voicemail, and the server that reported the change.** `data`
+        has `subscriberId` and `key`, the path of its read,
+        `GET /v1/pbx/subscribers/{subscriberId}/voicemails/{key}`, and `pbxHost`, the phone system
+        server that has the change first (or `null`). Send `pbxHost` back on the read, and we ask that
+        server first. No link and no text. The read is the truth: an event can be lost, and two changes
+        can arrive in an order other than the order they were made in.
 
         **Copies carry one `eventId`.** The id is made from the subscriber, the key and the event
-        name, so every copy of one change has the same id. Dedupe on it, as the envelope says. The
-        same change made again later (a voicemail saved, deleted and saved again) also carries the
-        same id.
+        name, so every copy of one change has the same id, also when two copies name two servers in
+        `pbxHost`. Dedupe on it, as the envelope says. The same change made again later (a voicemail
+        saved, deleted and saved again) also carries the same id.
 
         **Scope: `tenant` and `customer`.** Only a change in a mailbox of one of your customers sends
         this event.
@@ -13913,6 +13953,7 @@ webhooks:
               data:
                 subscriberId: 3f2c9a7e-5b1d-5c4e-8a6f-0d9e8c7b6a51
                 key: vm-20261211153012004211-6cc082866aafdc5dee7a480c2d339c76
+                pbxHost: core1-west.pbx.example
       responses:
         '2XX':
           description: Any 2XX means you accepted it.
@@ -14381,6 +14422,29 @@ components:
         type: string
         pattern: '^vm-[A-Za-z0-9._-]{1,157}$'
       example: vm-20261209153012004211-6cc082866aafdc5dee7a480c2d339c76
+    VoicemailPbxHost:
+      name: pbxHost
+      in: query
+      required: false
+      description: |
+        The phone system server to ask first. When you act on a voicemail webhook, send back the
+        `pbxHost` of its `data`, as it is: that server has the change first.
+
+        **You never need it.** With none, or an empty one, we ask the customer's primary server. It
+        chooses which server we ask first, and never what the answer is. A host name that is not one of
+        our servers now is ignored, so an old webhook never makes a request fail.
+
+        A save or a delete runs on the server that has the message, and the list always reads the
+        customer's primary server. So for a moment after a save or a delete with `pbxHost`, the list can
+        still show the message where it was.
+
+        A value that is not one host name is refused with a **400**: letters, digits, `.` and `-`, at
+        most 253 characters, sent once.
+      schema:
+        type: string
+        maxLength: 253
+        pattern: '^[A-Za-z0-9.-]*$'
+      example: core1-west.pbx.example
     PageSize:
       name: page[size]
       in: query
@@ -14530,6 +14594,14 @@ components:
         Retry-After:
           description: Seconds to wait before you send the request again.
           schema: { type: integer }
+      content:
+        application/vnd.api+json:
+          schema:
+            $ref: '#/components/schemas/ErrorDocument'
+    BadVoicemailPbxHost:
+      description: |
+        `pbxHost` is not one host name: it has a character other than a letter, a digit, `.` or `-`, is
+        longer than 253 characters, or was sent more than once. `source.parameter` is `pbxHost`.
       content:
         application/vnd.api+json:
           schema:
@@ -16975,6 +17047,12 @@ components:
         key:
           type: string
           description: The voicemail's key, its file name without `.wav` — the `{key}` of its read.
+        pbxHost:
+          type: [string, 'null']
+          description: |
+            The phone system server that asked for the transcript: a host name. Send it back as the
+            `pbxHost` parameter of the voicemail's read or of its transcript to have that server asked
+            first. `null` when we cannot name one; read a body without it as `null`.
     VoicemailTranscriptCreatedEvent:
       allOf:
         - $ref: '#/components/schemas/WebhookEventEnvelope'
@@ -16995,6 +17073,13 @@ components:
         key:
           type: string
           description: The voicemail's key, its file name without `.wav` — the `{key}` of its read.
+        pbxHost:
+          type: [string, 'null']
+          description: |
+            The phone system server that reported the change: a host name. It has the change first. Send
+            it back as the `pbxHost` parameter of the voicemail's read, its transcript, a save or a
+            delete to have that server asked first. `null` when we cannot name one; read a body without
+            it as `null`. It is not in the `eventId`: two copies of one change can name two servers.
     VoicemailEvent:
       description: The body of `pbx.voicemail.created`, `.saved`, `.deleted` and `.purged`.
       allOf:

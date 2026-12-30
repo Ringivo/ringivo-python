@@ -897,6 +897,7 @@ class CallTranscriptAvailableEvent(WebhookEventEnvelope):
 class VoicemailTranscriptCreatedEventData(TypedDict):
     subscriberId: str
     key: str
+    pbxHost: NotRequired[str | None]
 
 
 class VoicemailTranscriptCreatedEvent(WebhookEventEnvelope):
@@ -906,6 +907,7 @@ class VoicemailTranscriptCreatedEvent(WebhookEventEnvelope):
 class VoicemailEventData(TypedDict):
     subscriberId: str
     key: str
+    pbxHost: NotRequired[str | None]
 
 
 class VoicemailEvent(WebhookEventEnvelope):
