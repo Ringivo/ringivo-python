@@ -24,7 +24,7 @@
   Need `numbers:update`. Applies to both clients.
 - **New public names `PhoneNumbers` and `AsyncPhoneNumbers`.**
 - **Vendored API description.** The spec and the generated types are at the
-  current API description (revision fc5635e). In `ringivo._generated_types`,
+  current API description (revision 385fb5b). In `ringivo._generated_types`,
   `VoicemailEventData` and `VoicemailTranscriptCreatedEventData` have the
   optional `pbxHost`, `ErrorCode` has `email_not_confirmed`, and a phone
   number has `outboundCallerName`.
