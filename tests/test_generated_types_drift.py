@@ -805,6 +805,76 @@ _READS: tuple[_Read, ...] = (
     # PbxDeviceAttributes, plus both relationship linkages.
     _Read(models.PbxDevice, "id", generated.PbxDeviceResource, "id", "PbxDevice._from_resource"),
     _Read(
+        models.PbxContact,
+        "id",
+        generated.PbxContactResource,
+        "id",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "first_name",
+        generated.PbxContactAttributes,
+        "firstName",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "last_name",
+        generated.PbxContactAttributes,
+        "lastName",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "email",
+        generated.PbxContactAttributes,
+        "email",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "work_number",
+        generated.PbxContactAttributes,
+        "workNumber",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "mobile_number",
+        generated.PbxContactAttributes,
+        "mobileNumber",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "home_number",
+        generated.PbxContactAttributes,
+        "homeNumber",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "fax_number",
+        generated.PbxContactAttributes,
+        "faxNumber",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "updated_at",
+        generated.PbxContactAttributes,
+        "updatedAt",
+        "PbxContact._from_resource",
+    ),
+    _Read(
+        models.PbxContact,
+        "customer_id",
+        generated.PbxContactRelationships,
+        "customer",
+        "PbxContact._from_resource",
+    ),
+    _Read(
         models.PbxDevice, "aor", generated.PbxDeviceAttributes, "aor", "PbxDevice._from_resource"
     ),
     _Read(
@@ -2399,6 +2469,7 @@ _EXCLUDED: dict[tuple[type, str], str] = {
     (models.PbxSubscriber, "raw"): "holds the whole source mapping this object was built from",
     (models.AppPage, "raw"): "holds the whole source mapping this object was built from",
     (models.AppPageValue, "raw"): "holds the whole source mapping this object was built from",
+    (models.PbxContact, "raw"): "holds the whole source mapping this object was built from",
     (models.PbxDevice, "raw"): "holds the whole source mapping this object was built from",
     (models.CallRecord, "raw"): "holds the whole source mapping this object was built from",
     (models.Recording, "raw"): "holds the whole source mapping this object was built from",
@@ -2510,6 +2581,7 @@ _MODELS: tuple[type, ...] = (
     models.WebhookDelivery,
     models.WebhookTestDelivery,
     models.PbxSubscriber,
+    models.PbxContact,
     models.PbxDevice,
     models.CallRecord,
     models.Recording,
@@ -2561,7 +2633,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
     them, in both directions, or this whole test proves nothing about that
     model.
     """
-    assert len(_MODELS) == 36, (
+    assert len(_MODELS) == 37, (
         f"only {[m.__name__ for m in _MODELS]} was searched — the sweep is broken"
     )
 
@@ -2583,7 +2655,7 @@ def test_every_field_a_model_reads_is_covered_by_the_read_table() -> None:
 
 
 def test_every_field_a_model_reads_exists_in_the_generated_types() -> None:
-    assert len(_READS) == 343, f"{len(_READS)} reads were checked, not 343 — the sweep is broken"
+    assert len(_READS) == 353, f"{len(_READS)} reads were checked, not 353 — the sweep is broken"
 
     failures: list[str] = []
     for read in _READS:

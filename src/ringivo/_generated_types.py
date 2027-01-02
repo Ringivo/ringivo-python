@@ -188,6 +188,9 @@ ErrorCode: TypeAlias = Literal[
     'phone_system_unavailable',
     'destination_not_confirmed',
     'number_is_trunk_caller_id',
+    'contact_exists',
+    'contacts_unavailable',
+    'customer_has_no_phone_system',
 ]
 
 
@@ -2752,6 +2755,76 @@ PbxSubscriberKind: TypeAlias = Literal[
 class PbxSubscriberRelationships(TypedDict):
     customer: NotRequired[RelationshipToOne]
     devices: NotRequired[RelationshipToMany]
+
+
+class PbxContactAttributes(TypedDict):
+    firstName: NotRequired[str | None]
+    lastName: NotRequired[str | None]
+    email: NotRequired[str | None]
+    workNumber: NotRequired[str | None]
+    mobileNumber: NotRequired[str | None]
+    homeNumber: NotRequired[str | None]
+    faxNumber: NotRequired[str | None]
+    updatedAt: NotRequired[str | None]
+
+
+class PbxContactWriteAttributes(TypedDict):
+    firstName: NotRequired[str | None]
+    lastName: NotRequired[str | None]
+    email: NotRequired[str | None]
+    workNumber: NotRequired[str | None]
+    mobileNumber: NotRequired[str | None]
+    homeNumber: NotRequired[str | None]
+    faxNumber: NotRequired[str | None]
+
+
+class PbxContactRelationships(TypedDict):
+    customer: NotRequired[RelationshipToOne]
+
+
+class PbxContactResource(TypedDict):
+    type: Literal['contacts']
+    id: str
+    attributes: NotRequired[PbxContactAttributes]
+    relationships: NotRequired[PbxContactRelationships]
+    links: NotRequired[ResourceLinks]
+    meta: NotRequired[ResourceMeta]
+
+
+class PbxContactDocumentResponse(TypedDict):
+    data: PbxContactResource
+    links: NotRequired[ResourceLinks]
+    meta: NotRequired[DocumentMeta]
+
+
+class PbxContactCollectionDocument(TypedDict):
+    data: list[PbxContactResource]
+    links: NotRequired[CollectionLinks]
+    meta: NotRequired[DocumentMeta]
+
+
+class Relationships25(TypedDict):
+    customer: RelationshipToOne
+
+
+class Data40(TypedDict):
+    type: Literal['contacts']
+    attributes: PbxContactWriteAttributes
+    relationships: Relationships25
+
+
+class PbxContactCreateRequest(TypedDict):
+    data: Data40
+
+
+class Data41(TypedDict):
+    type: Literal['contacts']
+    id: str
+    attributes: PbxContactWriteAttributes
+
+
+class PbxContactUpdateRequest(TypedDict):
+    data: Data41
 
 
 class PbxDeviceAttributes(TypedDict):

@@ -998,6 +998,44 @@ Reading needs `pbx-voicemails:read`; saving and deleting need
 `pbx-voicemails:write`, which includes the read. A credential for one
 customer can hold either.
 
+### Shared contacts
+
+A customer's shared contacts are the names its users' phone apps show for a
+number.
+
+```python
+contact = client.pbx.contacts.create(
+    customer=customer.id,
+    first_name="Ada",
+    last_name="Lovelace",
+    work_number="+15105550119",
+)
+
+client.pbx.contacts.update(contact.id, mobile_number="+15105550142", email=None)
+
+for known in client.pbx.contacts.list(customer=customer.id, phone_number="+15105550142"):
+    print(known.first_name, known.last_name)
+
+client.pbx.contacts.delete(contact.id)
+```
+
+A contact has a first name or a last name, and up to four numbers in E.164:
+`work_number`, `mobile_number`, `home_number` and `fax_number`. `update()`
+changes only the fields you pass, and `None` clears one. A contact that one user
+keeps for itself is not on this list.
+
+**A write answers with the contact as the phone system holds it**, so there is
+no need to read it again. `list()` and `get()` follow the phone system a few
+seconds behind: right after a `create()`, `get()` can raise a 404.
+
+**To send one again**, after no answer or a 503 `contacts_unavailable`, call the
+same method. If the first `create()` did add the contact, the second raises a 409
+`contact_exists`, and the contact is not added twice. Two contacts are the same
+when every name, every number and the email address are the same.
+
+Reading needs `pbx-contacts:read`, and a change needs `pbx-contacts:write`. A
+credential for one customer can hold either.
+
 ### Two kinds of timestamp, and why
 
 A call record's `started_at`, `answered_at` and `released_at` are
@@ -1669,6 +1707,11 @@ when it is `None`, use your own backoff.
 | `client.customers.set_app_page(customer_id, *, url, label, icon=None)` | `pbx-app-pages:write` | Set or replace the customer's app page: the menu entry its users' phone apps show. Returns the `AppPage` as written. Safe to send again. |
 | `client.customers.get_app_page(customer_id)` | `pbx-app-pages:read` | The customer's `AppPage`: its own `page` (None when none), the `effective` page with its `source`, and the `roles` that have a page of their own. |
 | `client.customers.clear_app_page(customer_id)` | `pbx-app-pages:write` | Remove the customer's app page. 204 also when there was none. |
+| `client.pbx.contacts.list(*, customer=None, search=None, phone_number=None, after=None, before=None, page_size=None)` | `pbx-contacts:read` | A `PbxContactPage` of shared contacts, by last name: iterable, with `next_cursor`. `phone_number` finds who a number belongs to; `search` is a part of the name or email address. A few seconds behind the phone system. |
+| `client.pbx.contacts.get(contact_id)` | `pbx-contacts:read` | One `PbxContact`. |
+| `client.pbx.contacts.create(*, customer, first_name=None, last_name=None, email=None, work_number=None, mobile_number=None, home_number=None, fax_number=None)` | `pbx-contacts:write` | Add a contact to one customer's list, and return it as the phone system holds it. 409 `contact_exists` when the same contact is there. |
+| `client.pbx.contacts.update(contact_id, *, …)` | `pbx-contacts:write` | Change the fields you pass; `None` clears one. Returns the `PbxContact` as the phone system holds it. |
+| `client.pbx.contacts.delete(contact_id)` | `pbx-contacts:write` | Delete the contact. Returns None (204); a second delete is a 404. |
 | `client.pbx.subscribers.list(*, customer=None, user=None, search=None, kind=None, has_devices=None, after=None, before=None, page_size=None)` | `pbx-users:read` | A `PbxSubscriberPage`: iterable, with `next_cursor`. `user` is an EXACT extension; `search` is the directory search box; `kind` is one word, a comma list or a list of words; `has_devices` narrows to subscribers with (or without) a device. |
 | `client.pbx.subscribers.get(subscriber_id)` | `pbx-users:read` | One `PbxSubscriber`. A subscriber you cannot reach is a 404, not a 403. |
 | `client.pbx.subscribers.call(subscriber_id, *, destination, caller_id=None, auto_answer=False, device=None, idempotency_key=None)` | `pbx-calls:write` | Ring this subscriber and dial `destination`. Returns the accepted `PbxCall` — a 202, an `Idempotency-Key` on every request (yours, or a fresh UUID), and an id that names the call on the phone system rather than a call record. Pass that id to `call_records.list(call_id=...)` once the call has ended. |

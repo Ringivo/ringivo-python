@@ -2,7 +2,7 @@
 was called — and two writes: one asks a phone to ring, and one asks for a
 call's transcript.
 
--- WHY ONE NAMESPACE WITH THREE COLLECTIONS INSIDE IT --------------------------
+-- WHY ONE NAMESPACE WITH MANY COLLECTIONS INSIDE IT ---------------------------
 `client.pbx.subscribers`, `client.pbx.devices` and `client.pbx.call_records` are
 three resources of ONE subject, and the subject is the thing that makes
 them legible: a subscriber, the registrations that subscriber's phones have
@@ -53,7 +53,7 @@ get the current and previous month — not everything. A range wider than 13
 months is refused with a 400 carrying `meta: {"filter": {"maxMonths": 13}}`.
 
 -- VOICEMAIL IS READ FROM THE PHONE SYSTEM, ONE MAILBOX AT A TIME --------------
-`client.pbx.voicemails` is the fourth collection. A voicemail lives under its
+`client.pbx.voicemails` is a collection too. A voicemail lives under its
 subscriber, so each call names the subscriber, and the API keeps no copy:
 every read asks the phone system, which can answer 503
 `voicemail_source_unavailable`. It needs its own scopes,
@@ -61,6 +61,11 @@ every read asks the phone system, which can answer 503
 `save()` (or restore from the trash) and `delete()` (to the trash). The audio
 is a signed link, followed without the bearer token, as for a fax's
 document.
+
+-- SHARED CONTACTS ARE READ AND WRITTEN ----------------------------------------
+`client.pbx.contacts` is the shared contact list of a customer
+(pbx_contacts.py), with its own scopes, `pbx-contacts:read` and
+`pbx-contacts:write`.
 """
 
 from __future__ import annotations
@@ -88,6 +93,7 @@ from .models import (
     VoicemailList,
     VoicemailTranscript,
 )
+from .pbx_contacts import PbxContacts
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for the type only
     import httpx
@@ -118,13 +124,14 @@ _BARE_STRING_FIELDS = (
 
 
 class Pbx:
-    """The `client.pbx` namespace: four collections and two actions."""
+    """The `client.pbx` namespace: five collections and two actions."""
 
     def __init__(self, client: Ringivo) -> None:
         self.subscribers = PbxSubscribers(client)
         self.devices = PbxDevices(client)
         self.call_records = PbxCallRecords(client)
         self.voicemails = PbxVoicemails(client)
+        self.contacts = PbxContacts(client)
 
 
 class PbxSubscribers:

@@ -47,8 +47,10 @@ in itself. It needs `pbx-app-pages:write` (or `:read` to read).
 extension on them — people and machines, told apart by `kind` —
 `pbx.devices` are the registrations their phones have made, and
 `pbx.call_records` is the call log — newest first, and the date range decides
-which months are read. `pbx.subscribers.call()` asks a subscriber's phone to
-ring and dial somebody. Reads need `pbx-users:read` (subscribers AND devices) or
+which months are read. `pbx.contacts` are the shared contacts that the phone
+apps show: list, read, add, change and delete them
+(`pbx-contacts:read`/`pbx-contacts:write`). `pbx.subscribers.call()` asks a
+subscriber's phone to ring and dial somebody. Reads need `pbx-users:read` (subscribers AND devices) or
 `pbx-call-records:read`; the call needs `pbx-calls:write`.
 
 Webhooks have three namespaces. `client.webhook_endpoints` registers where the
@@ -113,6 +115,7 @@ from .async_pbx import (
     AsyncPbxSubscribers,
     AsyncPbxVoicemails,
 )
+from .async_pbx_contacts import AsyncPbxContacts
 from .async_phone_numbers import AsyncPhoneNumbers
 from .async_webhook_deliveries import AsyncWebhookDeliveries
 from .async_webhook_endpoints import AsyncWebhookEndpoints
@@ -169,6 +172,8 @@ from .models import (
     OutboundMessageEventData,
     OutboundMessageMediaItem,
     PbxCall,
+    PbxContact,
+    PbxContactPage,
     PbxDevice,
     PbxDevicePage,
     PbxSubscriber,
@@ -189,6 +194,7 @@ from .models import (
     WebhookTestDeliveryPage,
 )
 from .pbx import Pbx, PbxCallRecords, PbxDevices, PbxSubscribers, PbxVoicemails
+from .pbx_contacts import PbxContacts
 from .phone_numbers import PhoneNumbers
 from .webhook_deliveries import WebhookDeliveries
 from .webhook_endpoints import WebhookEndpoints
@@ -207,6 +213,7 @@ __all__ = [
     "AsyncMessages",
     "AsyncPbx",
     "AsyncPbxCallRecords",
+    "AsyncPbxContacts",
     "AsyncPbxDevices",
     "AsyncPbxSubscribers",
     "AsyncPbxVoicemails",
@@ -256,6 +263,9 @@ __all__ = [
     "Pbx",
     "PbxCall",
     "PbxCallRecords",
+    "PbxContact",
+    "PbxContactPage",
+    "PbxContacts",
     "PbxDevice",
     "PbxDevicePage",
     "PbxDevices",
