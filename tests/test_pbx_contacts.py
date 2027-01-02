@@ -116,7 +116,11 @@ def test_create_names_the_customer_as_a_relationship_and_reads_the_answer(
 
 @pytest.mark.parametrize(
     ("status", "code", "send_again"),
-    [(409, "contact_exists", False), (504, "destination_not_confirmed", True)],
+    [
+        (409, "contact_exists", False),
+        (500, "internal_error", False),
+        (504, "destination_not_confirmed", True),
+    ],
 )
 def test_a_refused_create_carries_its_code_and_is_sent_once(
     respx_mock: respx.MockRouter, client: Ringivo, status: int, code: str, send_again: bool

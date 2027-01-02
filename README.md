@@ -1020,8 +1020,10 @@ client.pbx.contacts.delete(contact.id)
 ```
 
 A contact has a first name or a last name, and up to four numbers in E.164:
-`work_number`, `mobile_number`, `home_number` and `fax_number`. `update()`
-changes only the fields you pass, and `None` clears one. A contact that one user
+`work_number`, `mobile_number`, `home_number` and `fax_number`. A name takes no
+`<`, `>`, `"`, `=` or `\`, and no HTML character reference such as `&quot;`;
+`O'Brien` and `Smith & Sons` are fine. `update()` changes only the fields you
+pass, and `None` clears one. A contact that one user
 keeps for itself is not on this list.
 
 **A write answers with the contact as the phone system holds it**, so there is
@@ -1035,7 +1037,8 @@ key: pass your own `idempotency_key`, keep it with the job, and the second call
 returns the contact that the first one added. With no key of yours each call has
 a fresh one, and a second call can add the contact twice. A contact that is the
 same in every name, every number and the email address as one that the customer
-has is a 409 `contact_exists`.
+has is a 409 `contact_exists`. A 500 `internal_error` is refused again until the
+API is repaired, so do not repeat it.
 
 Reading needs `pbx-contacts:read`, and a change needs `pbx-contacts:write`. A
 credential for one customer can hold either.
@@ -1616,8 +1619,8 @@ once on a 401, and `webhook_test_deliveries.wait()`, which sleeps through a
 that blocks your worker. `ringivo.is_retryable(error)` is the API's retry
 contract — True for no answer (an `httpx.TransportError`, except the
 `UnsupportedProtocol` and `LocalProtocolError` this client caused), for
-408, 429 and every 5xx, and for a 409 whose `code` is
-`idempotency_key_in_use`. False for every other refusal (400, 401, 403,
+408, 429 and every 5xx but a 500 whose `code` is `internal_error`, and for a
+409 whose `code` is `idempotency_key_in_use`. False for every other refusal (400, 401, 403,
 404, every other 409, 422): the same request gets the same answer until
 something changes first. Fix the request for a 400, another 409 or a 422 —
 never retry those unchanged. A 401, 403 or 404 can be an account setting

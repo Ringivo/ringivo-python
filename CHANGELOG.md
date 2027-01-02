@@ -11,6 +11,9 @@
   UUID: a second call with the same key returns the contact that the first one
   added. Need `pbx-contacts:read` or `pbx-contacts:write`, on any credential.
   Applies to both clients.
+- **`is_retryable()` is False for a 500 with the code `internal_error`:** the API
+  says that the same request is refused again until the fault is repaired. Every
+  other 5xx is True as before.
 - **New public names `PbxContacts`, `AsyncPbxContacts`, `PbxContact` and
   `PbxContactPage`.**
 - **Vendored API description.** The spec and the generated types are at the

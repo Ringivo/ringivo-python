@@ -30,6 +30,9 @@ whether the change was applied. In each case call the same method again:
 - `update()` sets the same values again.
 - `delete()` then answers 404 if the first one did delete the contact.
 
+A 500 `internal_error` is not one of these: the phone system refuses the same
+call until the API is repaired.
+
 -- ONE SCOPE TO READ, ONE TO CHANGE --------------------------------------------
 `pbx-contacts:read` reads and `pbx-contacts:write` changes. A credential for
 one customer can hold either.
@@ -75,6 +78,8 @@ class PbxContacts:
         page_size: int | None = None,
     ) -> PbxContactPage:
         """One page of shared contacts, by last name and then first name.
+
+        Like every other list in this package, it takes no sort argument.
 
         Args:
             customer: Only the contacts of this customer.
@@ -132,10 +137,14 @@ class PbxContacts:
 
         Args:
             customer: The customer whose list gets the contact.
-            first_name: Up to 64 characters, one line, with no `<` or `>`. A
-                contact has a first name or a last name.
+            first_name: Up to 64 characters, one line, with no `<`, `>`, `"`,
+                `=` or backslash and no HTML character reference such as
+                `&quot;`. `O'Brien` and `Smith & Sons` are fine. A contact has
+                a first name or a last name.
             last_name: Like `first_name`.
-            email: An email address in ASCII, up to 128 characters.
+            email: An email address in ASCII, up to 128 characters, with no
+                `<`, `>`, `"`, `=`, backtick or `{` and no HTML character
+                reference.
             work_number: E.164 with its `+`, like the three numbers below.
             mobile_number: E.164.
             home_number: E.164.
