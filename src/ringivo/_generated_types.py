@@ -607,6 +607,7 @@ class Relationships4(TypedDict):
     customer: NotRequired[RelationshipToOne]
     routingTarget: NotRequired[RelationshipToOne]
     pbxNumber: NotRequired[RelationshipToOne]
+    tags: NotRequired[RelationshipToMany]
 
 
 class PhoneNumberMessaging(TypedDict):
@@ -618,6 +619,56 @@ class PhoneNumberMessaging(TypedDict):
 
 class PhoneNumberVoice(TypedDict):
     enabled: bool
+
+
+PhoneNumberTagName: TypeAlias = str
+
+
+PhoneNumberTagColor: TypeAlias = str
+
+
+class Attributes5(TypedDict, closed=True):
+    name: PhoneNumberTagName
+    color: PhoneNumberTagColor
+
+
+class Data5(TypedDict):
+    type: Literal['phone-number-tags']
+    attributes: Attributes5
+
+
+class PhoneNumberTagCreateRequest(TypedDict):
+    data: Data5
+
+
+class Attributes6(TypedDict):
+    name: NotRequired[PhoneNumberTagName]
+    color: NotRequired[PhoneNumberTagColor]
+
+
+class Data6(TypedDict):
+    type: Literal['phone-number-tags']
+    id: str
+    attributes: NotRequired[Attributes6]
+
+
+class PhoneNumberTagUpdateRequest(TypedDict):
+    data: Data6
+
+
+class Datum(TypedDict):
+    type: Literal['phone-number-tags']
+    id: str
+
+
+class PhoneNumberTagIdentifiersRequest(TypedDict):
+    data: list[Datum]
+
+
+class PhoneNumberTagIdentifiersDocument(TypedDict):
+    data: list[Datum]
+    links: NotRequired[ResourceLinks]
+    meta: NotRequired[DocumentMeta]
 
 
 class PhoneNumberOutboundCallerName(TypedDict):
@@ -671,7 +722,7 @@ class WebhookEndpointCollectionDocument(TypedDict):
     meta: NotRequired[DocumentMeta]
 
 
-class Attributes4(TypedDict):
+class Attributes7(TypedDict):
     url: str
     scopeType: WebhookScopeType
     scopeId: str
@@ -680,16 +731,16 @@ class Attributes4(TypedDict):
     active: NotRequired[bool]
 
 
-class Data5(TypedDict):
+class Data7(TypedDict):
     type: Literal['webhook-endpoints']
-    attributes: Attributes4
+    attributes: Attributes7
 
 
 class WebhookEndpointCreateRequest(TypedDict):
-    data: Data5
+    data: Data7
 
 
-class Attributes5(TypedDict):
+class Attributes8(TypedDict):
     url: NotRequired[str]
     events: NotRequired[list[WebhookEventType]]
     filter: NotRequired[str | None]
@@ -698,14 +749,14 @@ class Attributes5(TypedDict):
     scopeId: NotRequired[str]
 
 
-class Data6(TypedDict):
+class Data8(TypedDict):
     type: Literal['webhook-endpoints']
     id: str
-    attributes: Attributes5
+    attributes: Attributes8
 
 
 class WebhookEndpointUpdateRequest(TypedDict):
-    data: Data6
+    data: Data8
 
 
 class WebhookDeliveryAttributes(TypedDict):
@@ -926,8 +977,8 @@ class AlreadySent(TypedDict, closed=True):
     sentAt: str
 
 
-Attributes6 = TypedDict(
-    'Attributes6',
+Attributes9 = TypedDict(
+    'Attributes9',
     {
         'from': str,
         'to': str,
@@ -941,13 +992,13 @@ Attributes6 = TypedDict(
 )
 
 
-class Data7(TypedDict):
+class Data9(TypedDict):
     type: Literal['outbound-messages']
-    attributes: Attributes6
+    attributes: Attributes9
 
 
 class OutboundMessageRecordRequest(TypedDict):
-    data: Data7
+    data: Data9
 
 
 class OutboundMessageSender(TypedDict):
@@ -1073,7 +1124,7 @@ class NumberLookupDocument(TypedDict):
     data: NumberLookupResource
 
 
-class Attributes7(TypedDict):
+class Attributes10(TypedDict):
     e164: NotRequired[str]
     country: NotRequired[str]
     state: NotRequired[str | None]
@@ -1085,7 +1136,7 @@ class Attributes7(TypedDict):
 class AvailableNumberResource(TypedDict):
     type: Literal['available-numbers']
     id: str
-    attributes: Attributes7
+    attributes: Attributes10
 
 
 class AvailableNumberCollectionDocument(TypedDict):
@@ -1114,7 +1165,7 @@ class Tier(TypedDict):
     amount: NotRequired[str | None]
 
 
-class Attributes8(TypedDict):
+class Attributes11(TypedDict):
     slug: NotRequired[str]
     name: NotRequired[str]
     kind: NotRequired[Literal['nrc', 'mrc']]
@@ -1128,7 +1179,7 @@ class Attributes8(TypedDict):
 class RateResource(TypedDict):
     type: Literal['rates']
     id: str
-    attributes: Attributes8
+    attributes: Attributes11
 
 
 class RateCollectionDocument(TypedDict):
@@ -1140,14 +1191,14 @@ class Option(TypedDict):
     label: NotRequired[str]
 
 
-class Attributes9(TypedDict):
+class Attributes12(TypedDict):
     options: NotRequired[list[Option]]
 
 
 class RegionResource(TypedDict):
     type: Literal['regions']
     id: str
-    attributes: Attributes9
+    attributes: Attributes12
 
 
 class RegionCollectionDocument(TypedDict):
@@ -1277,13 +1328,13 @@ class Relationships7(TypedDict):
     phoneNumber: PhoneNumber
 
 
-class Data8(TypedDict):
+class Data10(TypedDict):
     type: Literal['messaging-enablements']
     relationships: Relationships7
 
 
 class MessagingEnablementCreateRequest(TypedDict):
-    data: Data8
+    data: Data10
 
 
 HostedMessagingOrderStatus: TypeAlias = Literal[
@@ -1335,7 +1386,7 @@ class EndUser(TypedDict):
     email: str
 
 
-class Attributes10(TypedDict):
+class Attributes13(TypedDict):
     e164: str
     endUser: EndUser
 
@@ -1344,14 +1395,14 @@ class Relationships8(TypedDict):
     customer: NotRequired[Customer]
 
 
-class Data9(TypedDict):
+class Data11(TypedDict):
     type: Literal['hosted-messaging-orders']
-    attributes: Attributes10
+    attributes: Attributes13
     relationships: NotRequired[Relationships8]
 
 
 class HostedMessagingOrderCreateRequest(TypedDict):
-    data: Data9
+    data: Data11
 
 
 class PbxNumberDestinationWrite(TypedDict):
@@ -1399,7 +1450,7 @@ class PbxNumberRelationships(TypedDict):
     customer: NotRequired[RelationshipToOne]
 
 
-class Attributes11(TypedDict):
+class Attributes14(TypedDict):
     destination: NotRequired[PbxNumberDestinationWrite]
     callerIdPrefix: NotRequired[str | None]
 
@@ -1408,24 +1459,24 @@ class Relationships9(TypedDict):
     phoneNumber: PhoneNumber
 
 
-class Data10(TypedDict):
+class Data12(TypedDict):
     type: Literal['pbx-numbers']
-    attributes: NotRequired[Attributes11]
+    attributes: NotRequired[Attributes14]
     relationships: Relationships9
 
 
 class PbxNumberCreateRequest(TypedDict):
-    data: Data10
+    data: Data12
 
 
-class Data11(TypedDict):
+class Data13(TypedDict):
     type: Literal['pbx-numbers']
     id: str
-    attributes: Attributes11
+    attributes: Attributes14
 
 
 class PbxNumberUpdateRequest(TypedDict):
-    data: Data11
+    data: Data13
 
 
 class ZtpDeviceAttributes(TypedDict):
@@ -1468,7 +1519,7 @@ class ZtpDeviceCollectionDocument(TypedDict):
     meta: NotRequired[DocumentMeta]
 
 
-class Attributes13(TypedDict):
+class Attributes16(TypedDict):
     mac: str
     label: NotRequired[str | None]
 
@@ -1481,17 +1532,17 @@ class Relationships10(TypedDict):
     customer: NotRequired[Customer3]
 
 
-class Data12(TypedDict):
+class Data14(TypedDict):
     type: Literal['ztp-devices']
-    attributes: Attributes13
+    attributes: Attributes16
     relationships: NotRequired[Relationships10]
 
 
 class ZtpDeviceCreateRequest(TypedDict):
-    data: Data12
+    data: Data14
 
 
-class Attributes14(TypedDict):
+class Attributes17(TypedDict):
     label: NotRequired[str | None]
 
 
@@ -1499,15 +1550,15 @@ class Relationships11(TypedDict):
     customer: NotRequired[Customer3]
 
 
-class Data13(TypedDict):
+class Data15(TypedDict):
     type: Literal['ztp-devices']
     id: str
-    attributes: NotRequired[Attributes14]
+    attributes: NotRequired[Attributes17]
     relationships: NotRequired[Relationships11]
 
 
 class ZtpDeviceUpdateRequest(TypedDict):
-    data: Data13
+    data: Data15
 
 
 PortOrderStatus: TypeAlias = Literal[
@@ -1650,18 +1701,18 @@ class PortOrderCollectionDocument(TypedDict):
     meta: NotRequired[DocumentMeta]
 
 
-class Attributes15(TypedDict):
+class Attributes18(TypedDict):
     label: str
     country: NotRequired[str]
 
 
-class Data14(TypedDict):
+class Data16(TypedDict):
     type: Literal['port-orders']
-    attributes: Attributes15
+    attributes: Attributes18
 
 
 class PortOrderCreateRequest(TypedDict):
-    data: Data14
+    data: Data16
 
 
 class PortOrderNumberInput1(TypedDict, closed=True):
@@ -1675,7 +1726,7 @@ class Meta(TypedDict):
     cancelSignedLoa: NotRequired[bool]
 
 
-class Attributes16(TypedDict):
+class Attributes19(TypedDict):
     label: NotRequired[str | None]
     endUserName: NotRequired[str | None]
     endUserAddress: NotRequired[str | None]
@@ -1699,15 +1750,15 @@ class Attributes16(TypedDict):
     numbers: NotRequired[list[PortOrderNumberInput] | None]
 
 
-class Data15(TypedDict):
+class Data17(TypedDict):
     type: Literal['port-orders']
     id: str
-    attributes: NotRequired[Attributes16]
+    attributes: NotRequired[Attributes19]
 
 
 class PortOrderUpdateRequest(TypedDict):
     meta: NotRequired[Meta]
-    data: Data15
+    data: Data17
 
 
 class PortOrderDocumentUploadRequest(TypedDict):
@@ -1818,13 +1869,13 @@ class CustomerCreateAttributes(TypedDict):
     regionPreference: CustomerRegionPreference
 
 
-class Data16(TypedDict):
+class Data18(TypedDict):
     type: Literal['customers']
     attributes: CustomerCreateAttributes
 
 
 class CustomerCreateRequest(TypedDict):
-    data: Data16
+    data: Data18
 
 
 class CustomerUpdateAttributes(TypedDict):
@@ -1836,14 +1887,14 @@ class CustomerUpdateAttributes(TypedDict):
     transports: NotRequired[list[CustomerTransport]]
 
 
-class Data17(TypedDict):
+class Data19(TypedDict):
     type: Literal['customers']
     id: str
     attributes: CustomerUpdateAttributes
 
 
 class CustomerUpdateRequest(TypedDict):
-    data: Data17
+    data: Data19
 
 
 class CustomerPbxEnableRequest(TypedDict):
@@ -1944,14 +1995,14 @@ class TenantWritableAttributes(TypedDict):
     supportPhone: NotRequired[str | None]
 
 
-class Data18(TypedDict):
+class Data20(TypedDict):
     type: Literal['tenants']
     id: str
     attributes: TenantWritableAttributes
 
 
 class TenantUpdateRequest(TypedDict):
-    data: Data18
+    data: Data20
 
 
 TeamsTrunkStatus: TypeAlias = Literal['setting_up', 'ready', 'failed', 'removing']
@@ -1971,7 +2022,7 @@ class TeamsTrunkAttributes(TypedDict):
     updatedAt: str
 
 
-class Attributes17(TypedDict):
+class Attributes20(TypedDict):
     name: str
     emergencyNumber: NotRequired[str | None]
 
@@ -1980,28 +2031,28 @@ class Relationships13(TypedDict):
     teamsConnection: RelationshipToOne
 
 
-class Data19(TypedDict):
+class Data21(TypedDict):
     type: Literal['teams-trunks']
-    attributes: Attributes17
+    attributes: Attributes20
     relationships: Relationships13
 
 
 class TeamsTrunkCreateRequest(TypedDict):
-    data: Data19
+    data: Data21
 
 
-class Attributes18(TypedDict):
+class Attributes21(TypedDict):
     emergencyNumber: NotRequired[str | None]
 
 
-class Data20(TypedDict):
+class Data22(TypedDict):
     type: Literal['teams-trunks']
     id: str
-    attributes: Attributes18
+    attributes: Attributes21
 
 
 class TeamsTrunkUpdateRequest(TypedDict):
-    data: Data20
+    data: Data22
 
 
 TeamsTrunkUserKind: TypeAlias = Literal['person', 'auto_attendant', 'call_queue']
@@ -2025,21 +2076,21 @@ class TeamsTrunkUserAttributes(TypedDict):
 ForwardedNumber: TypeAlias = str
 
 
-class Attributes19(TypedDict):
+class Attributes22(TypedDict):
     teamsUser: str
     kind: TeamsTrunkUserKind
     defaultNumber: str
     forwardedNumbers: NotRequired[list[ForwardedNumber]]
 
 
-class Data21(TypedDict):
+class Data23(TypedDict):
     type: Literal['teams-trunk-users']
-    attributes: Attributes19
+    attributes: Attributes22
     relationships: Relationships14
 
 
 class TeamsTrunkUserCreateRequest(TypedDict):
-    data: Data21
+    data: Data23
 
 
 SipTrunkMode: TypeAlias = Literal['static', 'register', 'webex']
@@ -2131,24 +2182,24 @@ class Relationships16(TypedDict):
     customer: Customer5
 
 
-class Data22(TypedDict):
+class Data24(TypedDict):
     type: Literal['sip-trunks']
     attributes: SipTrunkCreateAttributes
     relationships: Relationships16
 
 
 class SipTrunkCreateRequest(TypedDict):
-    data: Data22
+    data: Data24
 
 
-class Data23(TypedDict):
+class Data25(TypedDict):
     type: Literal['sip-trunks']
     id: str
     attributes: SipTrunkWritableAttributes
 
 
 class SipTrunkUpdateRequest(TypedDict):
-    data: Data23
+    data: Data25
 
 
 class SipTrunkIpAttributes(TypedDict):
@@ -2201,24 +2252,24 @@ class Relationships17(TypedDict):
     sipTrunk: SipTrunk
 
 
-class Data24(TypedDict):
+class Data26(TypedDict):
     type: Literal['sip-trunk-ips']
     attributes: SipTrunkIpCreateAttributes
     relationships: Relationships17
 
 
 class SipTrunkIpCreateRequest(TypedDict):
-    data: Data24
+    data: Data26
 
 
-class Data25(TypedDict):
+class Data27(TypedDict):
     type: Literal['sip-trunk-ips']
     id: str
     attributes: SipTrunkIpWritableAttributes
 
 
 class SipTrunkIpUpdateRequest(TypedDict):
-    data: Data25
+    data: Data27
 
 
 class SipTrunkTargetAttributes(TypedDict):
@@ -2276,24 +2327,24 @@ class Relationships18(TypedDict):
     sipTrunk: SipTrunk
 
 
-class Data26(TypedDict):
+class Data28(TypedDict):
     type: Literal['sip-trunk-targets']
     attributes: SipTrunkTargetCreateAttributes
     relationships: Relationships18
 
 
 class SipTrunkTargetCreateRequest(TypedDict):
-    data: Data26
+    data: Data28
 
 
-class Data27(TypedDict):
+class Data29(TypedDict):
     type: Literal['sip-trunk-targets']
     id: str
     attributes: SipTrunkTargetWritableAttributes
 
 
 class SipTrunkTargetUpdateRequest(TypedDict):
-    data: Data27
+    data: Data29
 
 
 CallDirection: TypeAlias = Literal['inbound', 'outbound', 'internal']
@@ -2352,7 +2403,7 @@ class ByotTrunkAttributes(TypedDict):
     updatedAt: NotRequired[str]
 
 
-class Attributes20(TypedDict, closed=True):
+class Attributes23(TypedDict, closed=True):
     name: str
     direction: TrunkDirection
     dedicatedAddresses: NotRequired[bool]
@@ -2369,16 +2420,16 @@ class Attributes20(TypedDict, closed=True):
     active: NotRequired[bool]
 
 
-class Data28(TypedDict):
+class Data30(TypedDict):
     type: Literal['byot-trunks']
-    attributes: Attributes20
+    attributes: Attributes23
 
 
 class ByotTrunkCreateRequest(TypedDict):
-    data: Data28
+    data: Data30
 
 
-class Attributes21(TypedDict, closed=True):
+class Attributes24(TypedDict, closed=True):
     name: NotRequired[str]
     dedicatedAddresses: NotRequired[bool]
     transport: NotRequired[Literal['udp', 'tcp', 'tls']]
@@ -2394,14 +2445,14 @@ class Attributes21(TypedDict, closed=True):
     active: NotRequired[bool]
 
 
-class Data29(TypedDict):
+class Data31(TypedDict):
     type: Literal['byot-trunks']
     id: str
-    attributes: Attributes21
+    attributes: Attributes24
 
 
 class ByotTrunkUpdateRequest(TypedDict):
-    data: Data29
+    data: Data31
 
 
 RouteEntry: TypeAlias = str
@@ -2427,18 +2478,18 @@ class EmergencyRouteDocument(TypedDict):
     data: EmergencyRoute | None
 
 
-class Attributes22(TypedDict, closed=True):
+class Attributes25(TypedDict, closed=True):
     entries: list[EmergencyRouteEntry]
     callerFormat: Literal['e164', 'digits']
 
 
-class Data30(TypedDict):
+class Data32(TypedDict):
     type: Literal['outbound-emergency-routes']
-    attributes: Attributes22
+    attributes: Attributes25
 
 
 class EmergencyRouteRequest(TypedDict):
-    data: Data30
+    data: Data32
 
 
 class OutboundRouteAttributes(TypedDict):
@@ -2450,52 +2501,52 @@ class OutboundRouteAttributes(TypedDict):
     updatedAt: NotRequired[str]
 
 
-class Attributes23(TypedDict, closed=True):
+class Attributes26(TypedDict, closed=True):
     prefix: str
     entries: list[RouteEntry]
     note: NotRequired[str | None]
     active: NotRequired[bool]
 
 
-class Data31(TypedDict):
+class Data33(TypedDict):
     type: Literal['outbound-routes']
-    attributes: Attributes23
+    attributes: Attributes26
 
 
 class OutboundRouteCreateRequest(TypedDict):
-    data: Data31
+    data: Data33
 
 
-class Attributes24(TypedDict, closed=True):
+class Attributes27(TypedDict, closed=True):
     entries: NotRequired[list[RouteEntry]]
     note: NotRequired[str | None]
     active: NotRequired[bool]
 
 
-class Data32(TypedDict):
+class Data34(TypedDict):
     type: Literal['outbound-routes']
     id: str
-    attributes: Attributes24
+    attributes: Attributes27
 
 
 class OutboundRouteUpdateRequest(TypedDict):
-    data: Data32
+    data: Data34
 
 
-class Attributes25(TypedDict, closed=True):
+class Attributes28(TypedDict, closed=True):
     prefix: str
     entries: list[RouteEntry]
     note: NotRequired[str | None]
     active: NotRequired[bool]
 
 
-class Datum(TypedDict):
+class Datum2(TypedDict):
     type: Literal['outbound-routes']
-    attributes: Attributes25
+    attributes: Attributes28
 
 
 class OutboundRouteReplaceRequest(TypedDict):
-    data: list[Datum]
+    data: list[Datum2]
 
 
 class Meta4(TypedDict):
@@ -2509,17 +2560,17 @@ class OutboundRouteReplaceResultDocument(TypedDict):
     meta: Meta4
 
 
-class Attributes26(TypedDict, closed=True):
+class Attributes29(TypedDict, closed=True):
     number: str
 
 
-class Data33(TypedDict):
+class Data35(TypedDict):
     type: Literal['outbound-route-checks']
-    attributes: Attributes26
+    attributes: Attributes29
 
 
 class RouteCheckRequest(TypedDict):
-    data: Data33
+    data: Data35
 
 
 class Entry(TypedDict):
@@ -2529,21 +2580,21 @@ class Entry(TypedDict):
     active: bool
 
 
-class Attributes27(TypedDict):
+class Attributes30(TypedDict):
     number: str
     prefix: str | None
     emergency: bool
     entries: list[Entry]
 
 
-class Data34(TypedDict):
+class Data36(TypedDict):
     type: Literal['outbound-route-checks']
     id: str
-    attributes: Attributes27
+    attributes: Attributes30
 
 
 class RouteCheckDocument(TypedDict):
-    data: Data34
+    data: Data36
 
 
 VerifiedCallerIdState: TypeAlias = Literal['unverified', 'verified']
@@ -2576,34 +2627,34 @@ class VerifiedCallerIdAttributes(TypedDict):
     updatedAt: str
 
 
-class Attributes28(TypedDict, closed=True):
+class Attributes31(TypedDict, closed=True):
     e164: str
     label: NotRequired[str | None]
     rightToUseConfirmed: Literal[True]
 
 
-class Data35(TypedDict):
+class Data37(TypedDict):
     type: Literal['verified-caller-ids']
-    attributes: Attributes28
+    attributes: Attributes31
     relationships: Relationships19
 
 
 class VerifiedCallerIdCreateRequest(TypedDict):
-    data: Data35
+    data: Data37
 
 
-class Attributes29(TypedDict):
+class Attributes32(TypedDict):
     label: str | None
 
 
-class Data36(TypedDict):
+class Data38(TypedDict):
     type: Literal['verified-caller-ids']
     id: str
-    attributes: Attributes29
+    attributes: Attributes32
 
 
 class VerifiedCallerIdUpdateRequest(TypedDict):
-    data: Data36
+    data: Data38
 
 
 CallExtension: TypeAlias = str | None
@@ -2618,7 +2669,7 @@ class VerifyCodeRequest(TypedDict, closed=True):
     code: str
 
 
-class Attributes30(TypedDict):
+class Attributes33(TypedDict):
     user: NotRequired[str]
     domain: NotRequired[str]
     displayName: NotRequired[str | None]
@@ -2629,7 +2680,7 @@ class Attributes30(TypedDict):
 class CallerIdSubscriber(TypedDict):
     type: Literal['subscribers']
     id: str
-    attributes: Attributes30
+    attributes: Attributes33
     relationships: NotRequired[dict[str, Any]]
 
 
@@ -2661,13 +2712,13 @@ class TeamsConnectionAttributes(TypedDict):
     updatedAt: str
 
 
-class Data37(TypedDict):
+class Data39(TypedDict):
     type: Literal['teams-connections']
     relationships: Relationships19
 
 
 class TeamsConnectionCreateRequest(TypedDict):
-    data: Data37
+    data: Data39
 
 
 class ConsentLinkRequest(TypedDict, closed=True):
@@ -2692,19 +2743,19 @@ class TeamsPbxUserAttributes(TypedDict):
     updatedAt: str
 
 
-class Attributes31(TypedDict):
+class Attributes34(TypedDict):
     teamsUser: str
     extension: str
 
 
-class Data38(TypedDict):
+class Data40(TypedDict):
     type: Literal['teams-pbx-users']
-    attributes: Attributes31
+    attributes: Attributes34
     relationships: Relationships23
 
 
 class TeamsPbxUserCreateRequest(TypedDict):
-    data: Data38
+    data: Data40
 
 
 class PbxCallRequestAttributes(TypedDict):
@@ -3046,16 +3097,29 @@ class PhoneNumberResource(TypedDict):
     meta: NotRequired[ResourceMeta]
 
 
-class PhoneNumberDocumentResponse(TypedDict):
-    data: PhoneNumberResource
-    included: NotRequired[list[CustomerResource]]
+class Attributes4(TypedDict):
+    name: PhoneNumberTagName
+    color: PhoneNumberTagColor
+    createdAt: NotRequired[str]
+    updatedAt: NotRequired[str]
+
+
+class PhoneNumberTagResource(TypedDict):
+    type: Literal['phone-number-tags']
+    id: str
+    attributes: Attributes4
+    links: NotRequired[ResourceLinks]
+    meta: NotRequired[ResourceMeta]
+
+
+class PhoneNumberTagDocumentResponse(TypedDict):
+    data: PhoneNumberTagResource
     links: NotRequired[ResourceLinks]
     meta: NotRequired[DocumentMeta]
 
 
-class PhoneNumberCollectionDocument(TypedDict):
-    data: list[PhoneNumberResource]
-    included: NotRequired[list[CustomerResource]]
+class PhoneNumberTagCollectionDocument(TypedDict):
+    data: list[PhoneNumberTagResource]
     links: NotRequired[CollectionLinks]
     meta: NotRequired[DocumentMeta]
 
@@ -3421,13 +3485,13 @@ class TeamsPbxUserCollectionDocument(TypedDict):
     meta: DocumentMeta
 
 
-class Data39(TypedDict):
+class Data41(TypedDict):
     type: Literal['calls']
     attributes: PbxCallRequestAttributes
 
 
 class PbxCallRequest(TypedDict):
-    data: Data39
+    data: Data41
 
 
 class PbxSubscriberAttributes(TypedDict):
@@ -3466,6 +3530,20 @@ class PbxSubscriberDocumentResponse(TypedDict):
 
 class PbxSubscriberCollectionDocument(TypedDict):
     data: list[PbxSubscriberResource]
+    links: NotRequired[CollectionLinks]
+    meta: NotRequired[DocumentMeta]
+
+
+class PhoneNumberDocumentResponse(TypedDict):
+    data: PhoneNumberResource
+    included: NotRequired[list[CustomerResource | PhoneNumberTagResource]]
+    links: NotRequired[ResourceLinks]
+    meta: NotRequired[DocumentMeta]
+
+
+class PhoneNumberCollectionDocument(TypedDict):
+    data: list[PhoneNumberResource]
+    included: NotRequired[list[CustomerResource | PhoneNumberTagResource]]
     links: NotRequired[CollectionLinks]
     meta: NotRequired[DocumentMeta]
 
