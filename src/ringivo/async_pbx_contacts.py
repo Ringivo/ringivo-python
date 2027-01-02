@@ -21,6 +21,7 @@ from .pbx_contacts import (
     _contact_page,
     _contact_path,
     _create_document,
+    _create_headers,
     _list_params,
     _update_document,
 )
@@ -42,7 +43,7 @@ class AsyncPbxContacts:
         *,
         customer: str | None = None,
         search: str | None = None,
-        phone_number: str | None = None,
+        number: str | None = None,
         after: str | None = None,
         before: str | None = None,
         page_size: int | None = None,
@@ -52,7 +53,7 @@ class AsyncPbxContacts:
         The awaited twin of `PbxContacts.list`, and the same arguments mean
         the same things. Needs `pbx-contacts:read`.
         """
-        params = _list_params(customer, search, phone_number, after, before, page_size)
+        params = _list_params(customer, search, number, after, before, page_size)
         response = await self._client.request("GET", _PATH, params=params)
         return _contact_page(response.json())
 
@@ -76,6 +77,7 @@ class AsyncPbxContacts:
         mobile_number: str | None = None,
         home_number: str | None = None,
         fax_number: str | None = None,
+        idempotency_key: str | None = None,
     ) -> PbxContact:
         """Add a contact to one customer's list.
 
@@ -96,7 +98,7 @@ class AsyncPbxContacts:
             "POST",
             _PATH,
             accept=_JSONAPI,
-            headers={"Content-Type": _JSONAPI},
+            headers=_create_headers(idempotency_key),
             json=document,
         )
         return PbxContact._from_resource(_data_object(response.json()))

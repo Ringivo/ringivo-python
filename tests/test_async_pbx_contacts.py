@@ -8,6 +8,7 @@ its own code and get their own assertions.
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime, timezone
 from typing import Any
 
@@ -116,7 +117,7 @@ async def test_create_names_the_customer_as_a_relationship_and_reads_the_answer(
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     ("status", "code", "send_again"),
-    [(409, "contact_exists", False), (503, "contacts_unavailable", True)],
+    [(409, "contact_exists", False), (504, "destination_not_confirmed", True)],
 )
 async def test_a_refused_create_carries_its_code_and_is_sent_once(
     respx_mock: respx.MockRouter, client: AsyncRingivo, status: int, code: str, send_again: bool
@@ -133,6 +134,30 @@ async def test_a_refused_create_carries_its_code_and_is_sent_once(
     assert caught.value.code == code
     assert is_retryable(caught.value) is send_again
     assert route.call_count == 1
+
+
+@pytest.mark.anyio
+async def test_a_create_sends_the_callers_key_or_a_new_one_for_each_call(
+    respx_mock: respx.MockRouter, client: AsyncRingivo
+) -> None:
+    route = respx_mock.post(CONTACTS_URL).mock(
+        return_value=httpx.Response(201, json={"data": _resource()})
+    )
+
+    await client.pbx.contacts.create(
+        customer=CUSTOMER_ID, last_name="Lovelace", idempotency_key="clinic-7-contact-8812"
+    )
+    await client.pbx.contacts.create(customer=CUSTOMER_ID, last_name="Lovelace", idempotency_key="")
+    await client.pbx.contacts.create(customer=CUSTOMER_ID, last_name="Lovelace")
+    await client.pbx.contacts.create(customer=CUSTOMER_ID, last_name="Lovelace")
+
+    given, empty, first, second = (call.request.headers["idempotency-key"] for call in route.calls)
+    assert given == "clinic-7-contact-8812"
+    assert b"clinic-7-contact-8812" not in route.calls[0].request.content
+    # An empty key is the caller's: the API refuses it, and it never becomes a new one.
+    assert empty == ""
+    assert str(uuid.UUID(first)) == first
+    assert first != second
 
 
 @pytest.mark.anyio
@@ -187,7 +212,7 @@ async def test_list_sends_every_filter_and_reads_the_page(
     page = await client.pbx.contacts.list(
         customer=CUSTOMER_ID,
         search="ada love",
-        phone_number="+15105550119",
+        number="+15105550119",
         after="c1",
         page_size=1,
     )
@@ -197,7 +222,7 @@ async def test_list_sends_every_filter_and_reads_the_page(
         "page[size]": "1",
         "filter[customer]": CUSTOMER_ID,
         "filter[search]": "ada love",
-        "filter[phoneNumber]": "+15105550119",
+        "filter[number]": "+15105550119",
     }
     assert [contact.last_name for contact in page] == ["Lovelace"]
     assert page.next_cursor == "c2"

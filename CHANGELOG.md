@@ -4,12 +4,12 @@
 
 - **The shared contacts of a customer: `client.pbx.contacts`.** `list()`,
   `get()`, `create()`, `update()` and `delete()` work on the names that the
-  phone apps of a customer's users show for a number. `list(phone_number=...)`
+  phone apps of a customer's users show for a number. `list(number=...)`
   finds who a number belongs to, and `search` matches a part of the name or
   email address. A write returns the contact as the phone system holds it.
-  After no answer or an `ApiError` 503 `contacts_unavailable`, call the same
-  method again: a `create()` whose first request did add the contact raises a
-  409 `contact_exists`, and the contact is not added twice. Need
+  `create()` sends an `Idempotency-Key`, yours (`idempotency_key=`) or a fresh
+  UUID: a second call with the same key returns the contact that the first one
+  added. Need
   `pbx-contacts:read` or `pbx-contacts:write`, on any credential. Applies to
   both clients.
 - **New public names `PbxContacts`, `AsyncPbxContacts`, `PbxContact` and

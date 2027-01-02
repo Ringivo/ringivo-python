@@ -1013,7 +1013,7 @@ contact = client.pbx.contacts.create(
 
 client.pbx.contacts.update(contact.id, mobile_number="+15105550142", email=None)
 
-for known in client.pbx.contacts.list(customer=customer.id, phone_number="+15105550142"):
+for known in client.pbx.contacts.list(customer=customer.id, number="+15105550142"):
     print(known.first_name, known.last_name)
 
 client.pbx.contacts.delete(contact.id)
@@ -1028,10 +1028,14 @@ keeps for itself is not on this list.
 no need to read it again. `list()` and `get()` follow the phone system a few
 seconds behind: right after a `create()`, `get()` can raise a 404.
 
-**To send one again**, after no answer or a 503 `contacts_unavailable`, call the
-same method. If the first `create()` did add the contact, the second raises a 409
-`contact_exists`, and the contact is not added twice. Two contacts are the same
-when every name, every number and the email address are the same.
+**To send one again**, call the same method. A 503 `phone_system_unavailable`
+changed nothing. After no answer, or a 504 `destination_not_confirmed`, nobody
+knows yet whether the change was applied. A `create()` is safe to repeat with its
+key: pass your own `idempotency_key`, keep it with the job, and the second call
+returns the contact that the first one added. With no key of yours each call has
+a fresh one, and a second call can add the contact twice. A contact that is the
+same in every name, every number and the email address as one that the customer
+has is a 409 `contact_exists`.
 
 Reading needs `pbx-contacts:read`, and a change needs `pbx-contacts:write`. A
 credential for one customer can hold either.
@@ -1707,9 +1711,9 @@ when it is `None`, use your own backoff.
 | `client.customers.set_app_page(customer_id, *, url, label, icon=None)` | `pbx-app-pages:write` | Set or replace the customer's app page: the menu entry its users' phone apps show. Returns the `AppPage` as written. Safe to send again. |
 | `client.customers.get_app_page(customer_id)` | `pbx-app-pages:read` | The customer's `AppPage`: its own `page` (None when none), the `effective` page with its `source`, and the `roles` that have a page of their own. |
 | `client.customers.clear_app_page(customer_id)` | `pbx-app-pages:write` | Remove the customer's app page. 204 also when there was none. |
-| `client.pbx.contacts.list(*, customer=None, search=None, phone_number=None, after=None, before=None, page_size=None)` | `pbx-contacts:read` | A `PbxContactPage` of shared contacts, by last name: iterable, with `next_cursor`. `phone_number` finds who a number belongs to; `search` is a part of the name or email address. A few seconds behind the phone system. |
+| `client.pbx.contacts.list(*, customer=None, search=None, number=None, after=None, before=None, page_size=None)` | `pbx-contacts:read` | A `PbxContactPage` of shared contacts, by last name: iterable, with `next_cursor`. `number` finds who a number belongs to; `search` is a part of the name or email address. A few seconds behind the phone system. |
 | `client.pbx.contacts.get(contact_id)` | `pbx-contacts:read` | One `PbxContact`. |
-| `client.pbx.contacts.create(*, customer, first_name=None, last_name=None, email=None, work_number=None, mobile_number=None, home_number=None, fax_number=None)` | `pbx-contacts:write` | Add a contact to one customer's list, and return it as the phone system holds it. 409 `contact_exists` when the same contact is there. |
+| `client.pbx.contacts.create(*, customer, first_name=None, last_name=None, email=None, work_number=None, mobile_number=None, home_number=None, fax_number=None, idempotency_key=None)` | `pbx-contacts:write` | Add a contact to one customer's list, and return it as the phone system holds it. Sends an `Idempotency-Key` (yours, or a fresh UUID). 409 `contact_exists` when the same contact is there. |
 | `client.pbx.contacts.update(contact_id, *, …)` | `pbx-contacts:write` | Change the fields you pass; `None` clears one. Returns the `PbxContact` as the phone system holds it. |
 | `client.pbx.contacts.delete(contact_id)` | `pbx-contacts:write` | Delete the contact. Returns None (204); a second delete is a 404. |
 | `client.pbx.subscribers.list(*, customer=None, user=None, search=None, kind=None, has_devices=None, after=None, before=None, page_size=None)` | `pbx-users:read` | A `PbxSubscriberPage`: iterable, with `next_cursor`. `user` is an EXACT extension; `search` is the directory search box; `kind` is one word, a comma list or a list of words; `has_devices` narrows to subscribers with (or without) a device. |

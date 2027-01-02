@@ -19,12 +19,14 @@ a `create()`, `get()` can answer 404. `update()` and `delete()` read the
 contact from the phone system first, so they work at once.
 
 -- SENDING ONE AGAIN -----------------------------------------------------------
-This client never retries by itself. The API takes no `Idempotency-Key` here,
-and none is needed. After no answer, or a 503 `contacts_unavailable`, call the
-same method again:
+This client never retries by itself. A 503 `phone_system_unavailable` changed
+nothing. After no answer, or a 504 `destination_not_confirmed`, nobody knows yet
+whether the change was applied. In each case call the same method again:
 
-- `create()` then answers 409 `contact_exists` if the first one did add the
-  contact. It is not added twice.
+- `create()` with the same `idempotency_key` returns the contact that the first
+  one added, and adds no second one. So pass your own key when you may have to
+  repeat a create, and keep it with the job: a second call with no key has a
+  new key, and can add the contact a second time.
 - `update()` sets the same values again.
 - `delete()` then answers 404 if the first one did delete the contact.
 
@@ -35,6 +37,7 @@ one customer can hold either.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -66,7 +69,7 @@ class PbxContacts:
         *,
         customer: str | None = None,
         search: str | None = None,
-        phone_number: str | None = None,
+        number: str | None = None,
         after: str | None = None,
         before: str | None = None,
         page_size: int | None = None,
@@ -78,7 +81,7 @@ class PbxContacts:
             search: A part of the name or of the email address, in any case.
                 The first and the last name are matched as one text with a
                 blank between them, so `ada love` finds Ada Lovelace.
-            phone_number: The contacts with this number as their work,
+            number: The contacts with this number as their work,
                 mobile, home or fax number, in E.164. The whole number is
                 matched. A value with fewer than 7 or more than 15 digits is
                 refused with a 400.
@@ -95,7 +98,7 @@ class PbxContacts:
         Needs `pbx-contacts:read`. A credential that reaches no customer with
         a phone system is refused with a 400, not given an empty page.
         """
-        params = _list_params(customer, search, phone_number, after, before, page_size)
+        params = _list_params(customer, search, number, after, before, page_size)
         return _contact_page(self._client.request("GET", _PATH, params=params).json())
 
     def get(self, contact_id: str) -> PbxContact:
@@ -120,6 +123,7 @@ class PbxContacts:
         mobile_number: str | None = None,
         home_number: str | None = None,
         fax_number: str | None = None,
+        idempotency_key: str | None = None,
     ) -> PbxContact:
         """Add a contact to one customer's list.
 
@@ -128,23 +132,32 @@ class PbxContacts:
 
         Args:
             customer: The customer whose list gets the contact.
-            first_name: Up to 64 characters, one line. A contact has a first
-                name or a last name.
-            last_name: Up to 64 characters, one line.
+            first_name: Up to 64 characters, one line, with no `<` or `>`. A
+                contact has a first name or a last name.
+            last_name: Like `first_name`.
             email: An email address in ASCII, up to 128 characters.
             work_number: E.164 with its `+`, like the three numbers below.
             mobile_number: E.164.
             home_number: E.164.
             fax_number: E.164.
+            idempotency_key: Your key for this create, sent as the
+                `Idempotency-Key` header: 1 to 255 printable ASCII characters,
+                such as the contact's id in your own system. **A fresh UUID is
+                made when you do not pass one.** The same key and values return
+                the contact that was added first. The same key with other
+                values is refused with a 422 `idempotency_key_reused`, and so
+                is a key whose contact was changed since; while the first
+                request still runs it is a 409 `idempotency_key_in_use`. An
+                empty key is sent as given and refused with a 400.
 
         Raises:
             ApiError: 409 `contact_exists` when the customer already has a
                 contact with the same names, numbers and email address; 409
                 `customer_has_no_phone_system`; 404 for a customer that is not
                 yours; 422 for a value the API does not take; 503
-                `contacts_unavailable` when the phone system did not confirm
-                the contact: call it again, and read `contact_exists` as "the
-                first one added it".
+                `phone_system_unavailable` when nothing was added; 504
+                `destination_not_confirmed` when that is not known. After the
+                last two, call it again with the same key.
 
         Needs `pbx-contacts:write`.
         """
@@ -162,7 +175,7 @@ class PbxContacts:
             "POST",
             _PATH,
             accept=_JSONAPI,
-            headers={"Content-Type": _JSONAPI},
+            headers=_create_headers(idempotency_key),
             json=document,
         )
         return PbxContact._from_resource(_data_object(response.json()))
@@ -188,9 +201,10 @@ class PbxContacts:
         Raises:
             ValueError: No field was named.
             ApiError: 404 for a contact that was deleted or is not yours; 422
-                for a value the API does not take; 503 `contacts_unavailable`
-                when the phone system did not confirm the change: call it
-                again.
+                for a value the API does not take; 503
+                `phone_system_unavailable` when nothing changed; 504
+                `destination_not_confirmed` when that is not known. After the
+                last two, call it again.
 
         Needs `pbx-contacts:write`.
         """
@@ -221,8 +235,9 @@ class PbxContacts:
 
         Raises:
             ApiError: 404 for a contact that was deleted or is not yours; 503
-                `contacts_unavailable` when the phone system did not confirm
-                the delete: call it again, and read a 404 as "deleted".
+                `phone_system_unavailable` when nothing was deleted; 504
+                `destination_not_confirmed` when that is not known. After the
+                last two, call it again, and read a 404 as "deleted".
 
         Needs `pbx-contacts:write`.
         """
@@ -236,7 +251,7 @@ def _contact_path(contact_id: str) -> str:
 def _list_params(
     customer: str | None,
     search: str | None,
-    phone_number: str | None,
+    number: str | None,
     after: str | None,
     before: str | None,
     page_size: int | None,
@@ -247,8 +262,20 @@ def _list_params(
         "page[size]": page_size,
         "filter[customer]": customer,
         "filter[search]": search,
-        "filter[phoneNumber]": phone_number,
+        "filter[number]": number,
     }
+
+
+def _create_headers(idempotency_key: str | None) -> dict[str, str]:
+    """The headers of `create()` besides `Accept`.
+
+    The key is made once per call, before the request exists, so the one
+    request that this client repeats by itself (after a 401) carries the same
+    key. Only `None` gets a fresh one: an empty string is the caller's key,
+    and the API refuses it, as in `subscribers.call()`.
+    """
+    key = idempotency_key if idempotency_key is not None else str(uuid.uuid4())
+    return {"Content-Type": _JSONAPI, "Idempotency-Key": key}
 
 
 def _create_document(

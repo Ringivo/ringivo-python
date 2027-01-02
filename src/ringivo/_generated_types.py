@@ -189,7 +189,6 @@ ErrorCode: TypeAlias = Literal[
     'destination_not_confirmed',
     'number_is_trunk_caller_id',
     'contact_exists',
-    'contacts_unavailable',
     'customer_has_no_phone_system',
 ]
 
