@@ -9,9 +9,8 @@
   email address. A write returns the contact as the phone system holds it.
   `create()` sends an `Idempotency-Key`, yours (`idempotency_key=`) or a fresh
   UUID: a second call with the same key returns the contact that the first one
-  added. Need
-  `pbx-contacts:read` or `pbx-contacts:write`, on any credential. Applies to
-  both clients.
+  added. Need `pbx-contacts:read` or `pbx-contacts:write`, on any credential.
+  Applies to both clients.
 - **New public names `PbxContacts`, `AsyncPbxContacts`, `PbxContact` and
   `PbxContactPage`.**
 - **Vendored API description.** The spec and the generated types are at the
