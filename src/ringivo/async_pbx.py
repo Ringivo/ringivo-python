@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from .app_pages import _app_page, _app_page_body
+from .async_pbx_contacts import AsyncPbxContacts
 from .fax_accounts import _JSONAPI
 from .faxes import _data_object, _path_segment
 from .models import (
@@ -78,6 +79,7 @@ class AsyncPbx:
         self.devices = AsyncPbxDevices(client)
         self.call_records = AsyncPbxCallRecords(client)
         self.voicemails = AsyncPbxVoicemails(client)
+        self.contacts = AsyncPbxContacts(client)
 
 
 class AsyncPbxSubscribers:

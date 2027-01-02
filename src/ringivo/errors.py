@@ -348,6 +348,10 @@ _RETRYABLE_STATUSES = frozenset({408, 429})
 #: answers the same however often it is sent.
 _KEY_IN_USE = "idempotency_key_in_use"
 
+#: The one 5xx the API says NOT to repeat by itself: a fault on its side that
+#: refuses the same request until it is repaired.
+_REFUSED_FOR_GOOD = "internal_error"
+
 #: Transport errors raised before or while sending a request this client
 #: built wrongly: the server never said anything, and an unchanged retry
 #: fails the same way.
@@ -359,7 +363,9 @@ def is_retryable(error: BaseException) -> bool:
 
     True for no answer — an `httpx.TransportError` such as a refused
     connection, a TLS failure or a timeout — for an `ApiError` whose
-    status is 408, 429 or any 5xx, and for a 409 whose code is
+    status is 408, 429 or any 5xx (but not for a 500 whose code is
+    `internal_error`, which is refused again until the API is repaired), and
+    for a 409 whose code is
     `idempotency_key_in_use`. That 409 says the first request with this
     `Idempotency-Key` still runs: send the same request WITH THE SAME KEY
     after `retry_after` to get its answer. A new key could do the act a
@@ -398,5 +404,7 @@ def is_retryable(error: BaseException) -> bool:
     if isinstance(error, ApiError):
         if error.status_code == 409:
             return error.code == _KEY_IN_USE
+        if error.code == _REFUSED_FOR_GOOD:
+            return False
         return error.status_code in _RETRYABLE_STATUSES or error.status_code >= 500
     return False

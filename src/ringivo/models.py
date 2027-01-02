@@ -59,6 +59,8 @@ __all__ = [
     "OutboundMessageEventData",
     "OutboundMessageMediaItem",
     "PbxCall",
+    "PbxContact",
+    "PbxContactPage",
     "PbxDevice",
     "PbxDevicePage",
     "PbxSubscriber",
@@ -974,6 +976,73 @@ class PbxSubscriberPage:
 
     def __getitem__(self, index: int) -> PbxSubscriber:
         return self.subscribers[index]
+
+
+@dataclass(frozen=True)
+class PbxContact:
+    """One person or company on a customer's shared contact list.
+
+    A number is E.164 with its `+`. A contact that somebody typed into the
+    phone system by hand can hold text that is no phone number, and it
+    arrives as it is. `updated_at` is when the contact was added or last
+    changed; the phone system keeps more than one copy, so two reads of one
+    contact can differ by a second.
+
+    `id` is stable for the life of the contact. Treat it as opaque text.
+    """
+
+    id: str
+    first_name: str | None = None
+    last_name: str | None = None
+    email: str | None = None
+    work_number: str | None = None
+    mobile_number: str | None = None
+    home_number: str | None = None
+    fax_number: str | None = None
+    updated_at: datetime | None = None
+    customer_id: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def _from_resource(cls, resource: Mapping[str, Any]) -> PbxContact:
+        """Build from a JSON:API resource object — every shared-contact call."""
+        attributes = _mapping(resource, "attributes") or {}
+
+        return cls(
+            id=_text(resource, "id") or "",
+            first_name=_text(attributes, "firstName"),
+            last_name=_text(attributes, "lastName"),
+            email=_text(attributes, "email"),
+            work_number=_text(attributes, "workNumber"),
+            mobile_number=_text(attributes, "mobileNumber"),
+            home_number=_text(attributes, "homeNumber"),
+            fax_number=_text(attributes, "faxNumber"),
+            updated_at=_parse_datetime(attributes.get("updatedAt")),
+            customer_id=_relationship_id(resource, "customer"),
+            raw=resource,
+        )
+
+
+@dataclass(frozen=True)
+class PbxContactPage:
+    """One page of `pbx.contacts.list()`, by last name.
+
+    The same shape and the same cursor rules as `PbxSubscriberPage`.
+    """
+
+    contacts: tuple[PbxContact, ...] = ()
+    next_url: str | None = None
+    next_cursor: str | None = None
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False)
+
+    def __iter__(self) -> Iterator[PbxContact]:
+        return iter(self.contacts)
+
+    def __len__(self) -> int:
+        return len(self.contacts)
+
+    def __getitem__(self, index: int) -> PbxContact:
+        return self.contacts[index]
 
 
 @dataclass(frozen=True)
